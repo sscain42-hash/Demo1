@@ -1,10 +1,34 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
 [DefaultExecutionOrder(9999)]
-[RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
 public class BezierSwordSmear : MonoBehaviour
 {
+    [Serializable]
+    public class Layer
+    {
+        public string name = "Layer";
+        public Material material;
+
+        [Tooltip("Vị trí tâm vệt dọc lưỡi: 0 = gốc, 1 = mũi, >1 = vươn ra ngoài.")]
+        public float centerOnBlade = 0.85f;
+
+        [Tooltip("Độ rộng vệt so với chiều dài lưỡi kiếm.")]
+        public float widthScale = 0.35f;
+
+        [Tooltip("Thời gian tồn tại (giây).")]
+        public float lifetime = 0.28f;
+
+        [Tooltip("Scale theo tuổi: 0 = mới nhất, 1 = cũ nhất.")]
+        public AnimationCurve scaleOverTime = DefaultScaleCurve();
+
+        [Tooltip("Màu theo tuổi: 0 = mới nhất, 1 = cũ nhất.")]
+        public Gradient colorOverAge = DefaultColorGradient();
+
+        [Range(0f, 8f)] public float intensity = 2f;
+    }
+
     [Header("Weapon Anchors")]
     [SerializeField] private Transform basePoint;
     [SerializeField] private Transform tipPoint;
@@ -34,8 +58,8 @@ public class BezierSwordSmear : MonoBehaviour
     [Tooltip("Đảo winding order — dùng khi mesh bị lộn mặt")]
     [SerializeField] private bool flipWinding = false;
 
-    [Header("Material")]
-    [SerializeField] private Material trailMaterial;
+    [Header("Layers")]
+    public List<Layer> layers = new List<Layer>();
 
     [Header("Debug")]
     [SerializeField] private bool logStateWhenEmpty = false;
@@ -46,65 +70,104 @@ public class BezierSwordSmear : MonoBehaviour
     private float _fadeTimer;
     private bool _isFading;
 
-    private Mesh _dynamicMesh;
-    private MeshFilter _meshFilter;
-    private MeshRenderer _meshRenderer;
-
     private Vector3 _smoothedBasePos;
     private Vector3 _smoothedTipPos;
     private bool _hasSmoothedPos;
     private Vector3 _prevRawBasePos;
 
-    public class TrailPoint
+    struct Sample
     {
         public Vector3 BasePos;
         public Vector3 TipPos;
         public float TimeAdded;
     }
 
-    private readonly List<TrailPoint> _rawPoints = new List<TrailPoint>();
-    private readonly List<TrailPoint> _smoothedPoints = new List<TrailPoint>();
+    class LayerRuntime
+    {
+        public GameObject go;
+        public Mesh mesh;
+        public MeshRenderer renderer;
+        public MaterialPropertyBlock mpb;
+    }
 
-    // Cache lists để tránh alloc
+    private readonly List<Sample> _rawPoints = new List<Sample>();
+    private readonly List<Sample> _smoothedPoints = new List<Sample>();
+    private readonly List<LayerRuntime> runtimes = new List<LayerRuntime>();
+
     private readonly List<Vector3> _vertices = new List<Vector3>();
     private readonly List<Vector3> _normals = new List<Vector3>();
     private readonly List<int> _triangles = new List<int>();
     private readonly List<Vector2> _uvs = new List<Vector2>();
     private readonly List<Color> _colors = new List<Color>();
 
-    // =========================================================
-    // LIFECYCLE
-    // =========================================================
-    private void Awake()
-    {
-        _meshFilter = GetComponent<MeshFilter>();
-        _meshRenderer = GetComponent<MeshRenderer>();
+    private float maxLifetime;
+    static readonly int IntensityId = Shader.PropertyToID("_Intensity");
 
-        if (_meshFilter == null || _meshRenderer == null)
+    // ---------- defaults ----------
+    static AnimationCurve DefaultScaleCurve()
+    {
+        var c = new AnimationCurve(
+            new Keyframe(0f, 1f),
+            new Keyframe(0.3f, 1.2f),
+            new Keyframe(1f, 0.5f));
+        for (int i = 0; i < c.length; i++) c.SmoothTangents(i, 0f);
+        return c;
+    }
+
+    static Gradient DefaultColorGradient()
+    {
+        var g = new Gradient();
+        g.SetKeys(
+            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(0.7f, 0.85f, 1f), 1f) },
+            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 0.35f), new GradientAlphaKey(0f, 1f) });
+        return g;
+    }
+
+    // ---------- lifecycle ----------
+    void Awake()
+    {
+        if (layers == null || layers.Count == 0)
         {
-            Debug.LogError($"[BezierSwordSmear] {name}: thiếu MeshFilter hoặc MeshRenderer!");
-            enabled = false;
+            Debug.LogWarning("[BezierSwordSmear] Không có layer trong Inspector. Thêm ít nhất 1 layer với material.");
             return;
         }
 
-        _dynamicMesh = new Mesh { name = "DynamicTrailMesh" };
-        _dynamicMesh.MarkDynamic();
-        _meshFilter.sharedMesh = _dynamicMesh;
+        Shader fallback = Shader.Find("Custom/SlashArcAdditive");
+        if (fallback == null) fallback = Shader.Find("Sprites/Default");
 
-        if (trailMaterial != null)
-            _meshRenderer.sharedMaterial = trailMaterial;
-        else
-            Debug.LogWarning($"[BezierSwordSmear] {name}: chưa gán Trail Material!");
+        foreach (var l in layers)
+        {
+            maxLifetime = Mathf.Max(maxLifetime, l.lifetime);
 
-        // Bounds lớn để tránh frustum cull frame đầu
-        _dynamicMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 1000f);
+            var rt = new LayerRuntime();
+            rt.mesh = new Mesh { name = "BezierSmear_" + l.name };
+            rt.mesh.MarkDynamic();
 
-        _meshRenderer.enabled = false;
+            rt.go = new GameObject(name + "_Layer_" + l.name);
+            rt.go.layer = gameObject.layer;
+            rt.go.transform.SetParent(transform, false);
+            rt.go.AddComponent<MeshFilter>().sharedMesh = rt.mesh;
+            rt.renderer = rt.go.AddComponent<MeshRenderer>();
+            rt.renderer.sharedMaterial = l.material != null ? l.material : new Material(fallback);
+            rt.renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            rt.renderer.receiveShadows = false;
+            rt.renderer.enabled = false;
+            rt.mpb = new MaterialPropertyBlock();
+
+            runtimes.Add(rt);
+        }
     }
 
-    // =========================================================
-    // PUBLIC API — GỌI TỪ ANIMATION EVENT
-    // =========================================================
+    void OnDestroy()
+    {
+        foreach (var rt in runtimes)
+        {
+            if (rt.go != null) Destroy(rt.go);
+            if (rt.mesh != null) Destroy(rt.mesh);
+        }
+    }
+
+    // ---------- API (Animation Event) ----------
     public void StartSmear()
     {
         if (basePoint == null || tipPoint == null)
@@ -118,6 +181,12 @@ public class BezierSwordSmear : MonoBehaviour
         _fadeTimer = 0f;
 
         ResetState();
+
+        // Bật renderer ngay khi start
+        foreach (var rt in runtimes)
+        {
+            rt.renderer.enabled = true;
+        }
     }
 
     public void StopSmear()
@@ -129,10 +198,22 @@ public class BezierSwordSmear : MonoBehaviour
         _fadeTimer = 0f;
     }
 
-    // =========================================================
-    // UPDATE
-    // =========================================================
-    private void Update()
+    public void ClearTrail()
+    {
+        _rawPoints.Clear();
+        _smoothedPoints.Clear();
+        _hasSmoothedPos = false;
+
+        foreach (var rt in runtimes)
+        {
+            rt.mesh.Clear();
+            rt.mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 1000f);
+            rt.renderer.enabled = false;
+        }
+    }
+
+    // ---------- update ----------
+    void Update()
     {
         if (_isEmitting)
         {
@@ -146,7 +227,7 @@ public class BezierSwordSmear : MonoBehaviour
             if (_fadeTimer >= fadeDuration)
             {
                 _isFading = false;
-                _meshRenderer.enabled = false;
+                foreach (var rt in runtimes) rt.renderer.enabled = false;
                 ResetState();
                 return;
             }
@@ -155,13 +236,11 @@ public class BezierSwordSmear : MonoBehaviour
         if (_isEmitting || _isFading)
         {
             GenerateSmoothedPoints();
-            UpdateDynamicMesh();
+            BuildLayers();
         }
     }
 
-    // =========================================================
-    // RECORD POINTS
-    // =========================================================
+    // ---------- RECORD POINTS (logic bản cũ) ----------
     private void RecordCurrentPositions()
     {
         if (basePoint == null || tipPoint == null) return;
@@ -200,13 +279,12 @@ public class BezierSwordSmear : MonoBehaviour
         if (_rawPoints.Count == 0)
         {
             AddPoint(curBase, curTip);
-            // Point "ảo" nhẹ để tránh frame đầu mesh rỗng
             Vector3 fakeDir = curTipDir * 0.01f;
             AddPoint(curBase - fakeDir, curTip - fakeDir);
             return;
         }
 
-        TrailPoint lastPoint = _rawPoints[_rawPoints.Count - 1];
+        Sample lastPoint = _rawPoints[_rawPoints.Count - 1];
         float distMoved = Vector3.Distance(lastPoint.TipPos, curTip);
 
         float adaptiveMinDist = Mathf.Lerp(minVertexDistance * 0.5f, minVertexDistance, speedT);
@@ -234,7 +312,7 @@ public class BezierSwordSmear : MonoBehaviour
 
     private void AddPoint(Vector3 bPos, Vector3 tPos)
     {
-        _rawPoints.Add(new TrailPoint
+        _rawPoints.Add(new Sample
         {
             BasePos = bPos,
             TipPos = tPos,
@@ -249,9 +327,7 @@ public class BezierSwordSmear : MonoBehaviour
             _rawPoints.RemoveAt(0);
     }
 
-    // =========================================================
-    // SMOOTH — 🔥 FIX: sinh inclusive t=1, không seam
-    // =========================================================
+    // ---------- SMOOTH (logic bản cũ với Catmull-Rom) ----------
     private void GenerateSmoothedPoints()
     {
         _smoothedPoints.Clear();
@@ -263,7 +339,7 @@ public class BezierSwordSmear : MonoBehaviour
         {
             var p = _rawPoints[0];
             Vector3 delta = (p.TipPos - p.BasePos) * 0.05f;
-            _smoothedPoints.Add(new TrailPoint { BasePos = p.BasePos - delta, TipPos = p.TipPos - delta });
+            _smoothedPoints.Add(new Sample { BasePos = p.BasePos - delta, TipPos = p.TipPos - delta });
             _smoothedPoints.Add(p);
             return;
         }
@@ -277,21 +353,19 @@ public class BezierSwordSmear : MonoBehaviour
 
         for (int i = 0; i < count - 1; i++)
         {
-            TrailPoint p0 = _rawPoints[Mathf.Max(i - 1, 0)];
-            TrailPoint p1 = _rawPoints[i];
-            TrailPoint p2 = _rawPoints[i + 1];
-            TrailPoint p3 = _rawPoints[Mathf.Min(i + 2, count - 1)];
+            Sample p0 = _rawPoints[Mathf.Max(i - 1, 0)];
+            Sample p1 = _rawPoints[i];
+            Sample p2 = _rawPoints[i + 1];
+            Sample p3 = _rawPoints[Mathf.Min(i + 2, count - 1)];
 
-            // 🔥 Segment đầu lấy t=0; các segment sau bỏ t=0 để tránh duplicate điểm
             int startStep = (i == 0) ? 0 : 1;
 
-            // 🔥 step <= subdivisions (inclusive) — sinh điểm cuối t=1, khớp với segment sau
             for (int step = startStep; step <= subdivisionsPerSegment; step++)
             {
                 float t = (float)step / subdivisionsPerSegment;
 
-                Vector3 smoothBase = CatmullRomHelper.GetPoint(p0.BasePos, p1.BasePos, p2.BasePos, p3.BasePos, t);
-                Vector3 smoothTipRaw = CatmullRomHelper.GetPoint(p0.TipPos, p1.TipPos, p2.TipPos, p3.TipPos, t);
+                Vector3 smoothBase = CatmullRom(p0.BasePos, p1.BasePos, p2.BasePos, p3.BasePos, t);
+                Vector3 smoothTipRaw = CatmullRom(p0.TipPos, p1.TipPos, p2.TipPos, p3.TipPos, t);
 
                 Vector3 dir = (smoothTipRaw - smoothBase).normalized;
                 if (dir == Vector3.zero) dir = Vector3.forward;
@@ -299,31 +373,41 @@ public class BezierSwordSmear : MonoBehaviour
                 float bladeLen = Vector3.Distance(p1.BasePos, p1.TipPos);
                 Vector3 smoothTip = smoothBase + dir * bladeLen;
 
-                _smoothedPoints.Add(new TrailPoint { BasePos = smoothBase, TipPos = smoothTip });
+                _smoothedPoints.Add(new Sample { BasePos = smoothBase, TipPos = smoothTip });
             }
         }
     }
 
-    // =========================================================
-    // MESH BUILD
-    // =========================================================
-    private void UpdateDynamicMesh()
+    // ---------- BUILD LAYERS (kết hợp logic cũ với multi-layer mới) ----------
+    private void BuildLayers()
     {
         if (_smoothedPoints.Count < 2)
         {
-            _dynamicMesh.Clear();
-            _dynamicMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 1000f);
-            _meshRenderer.enabled = false;
-
             if (logStateWhenEmpty)
                 Debug.Log($"[Smear] Empty: raw={_rawPoints.Count} smoothed={_smoothedPoints.Count} " +
-                          $"emitting={_isEmitting} fading={_isFading} timescale={Time.timeScale:F2}");
+                          $"emitting={_isEmitting} fading={_isFading}");
+
+            foreach (var rt in runtimes)
+            {
+                rt.mesh.Clear();
+                rt.mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 1000f);
+                rt.renderer.enabled = false;
+            }
             return;
         }
 
-        _meshRenderer.enabled = true;
+        float maxFade = _isFading ? (1f - (_fadeTimer / fadeDuration)) : 1f;
 
-        _dynamicMesh.Clear();
+        for (int layerIdx = 0; layerIdx < layers.Count; layerIdx++)
+        {
+            BuildLayer(layers[layerIdx], runtimes[layerIdx], maxFade);
+        }
+    }
+
+    private void BuildLayer(Layer layer, LayerRuntime rt, float maxFade)
+    {
+        rt.renderer.enabled = true;
+
         _vertices.Clear();
         _normals.Clear();
         _triangles.Clear();
@@ -333,45 +417,63 @@ public class BezierSwordSmear : MonoBehaviour
         Matrix4x4 worldToLocal = transform.worldToLocalMatrix;
 
         int total = _smoothedPoints.Count;
-        float maxFade = _isFading ? (1f - (_fadeTimer / fadeDuration)) : 1f;
+
+        if (total < 2)
+        {
+            if (logStateWhenEmpty)
+                Debug.LogWarning($"[BezierSwordSmear] Layer '{layer.name}': smoothed points < 2 ({total})");
+            return;
+        }
 
         for (int i = 0; i < total; i++)
         {
-            _vertices.Add(worldToLocal.MultiplyPoint3x4(_smoothedPoints[i].BasePos));
-            _vertices.Add(worldToLocal.MultiplyPoint3x4(_smoothedPoints[i].TipPos));
+            // --- Vertex position bản cũ (dùng trực tiếp BasePos/TipPos) ---
+            Sample s = _smoothedPoints[i];
+            float age = (Time.time - s.TimeAdded) / layer.lifetime;
+            float ageClamped = Mathf.Clamp01(age);
 
+            _vertices.Add(worldToLocal.MultiplyPoint3x4(s.BasePos));
+            _vertices.Add(worldToLocal.MultiplyPoint3x4(s.TipPos));
+
+            // --- UV mapping bản cũ (uv.x = progress dọc cung) ---
             float progress = (float)i / (total - 1);
-            _uvs.Add(new Vector2(progress, 0));
-            _uvs.Add(new Vector2(progress, 1));
+            _uvs.Add(new Vector2(progress, 0)); // dọc cung
+            _uvs.Add(new Vector2(progress, 1)); // chiều rộng blade
 
-            float alphaProgress = Mathf.Sin(progress * Mathf.PI);
+            // --- Color gradient over age (tính năng mới) ---
+            Color ageColor = layer.colorOverAge.Evaluate(ageClamped);
+            float alphaProgress = 1f - Mathf.Abs(progress - 0.5f) * 2f;
             float finalAlpha = alphaProgress * maxFade;
 
-            _colors.Add(new Color(1f, 1f, 1f, finalAlpha * 0.1f));
-            _colors.Add(new Color(1f, 1f, 1f, finalAlpha * 1.0f));
+            _colors.Add(ageColor * finalAlpha * 0.5f);
+            _colors.Add(ageColor * finalAlpha * 1.0f);
 
-            // 🔥 Normal thủ công — smooth dọc ribbon, không bị gộp lung tung
+            // --- Normal thủ công ---
             Vector3 nWS = ComputeSmoothNormal(i);
             Vector3 nLocal = transform.InverseTransformDirection(nWS);
-            _normals.Add(nLocal);   // base
-            _normals.Add(nLocal);   // tip
+            _normals.Add(nLocal);
+            _normals.Add(nLocal);
         }
 
         GenerateTriangles();
 
-        _dynamicMesh.SetVertices(_vertices);
-        _dynamicMesh.SetNormals(_normals);   // 🔥 set normal thủ công
-        _dynamicMesh.SetTriangles(_triangles, 0);
-        _dynamicMesh.SetUVs(0, _uvs);
-        _dynamicMesh.SetColors(_colors);
-        // KHÔNG gọi RecalculateNormals — normal đã set thủ công
-        _dynamicMesh.RecalculateBounds();
+        rt.mesh.Clear();
+        rt.mesh.SetVertices(_vertices);
+        rt.mesh.SetNormals(_normals);
+        rt.mesh.SetTriangles(_triangles, 0);
+        rt.mesh.SetUVs(0, _uvs);
+        rt.mesh.SetColors(_colors);
+        rt.mesh.RecalculateBounds();
+        rt.mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 1000f);
+
+        rt.renderer.GetPropertyBlock(rt.mpb);
+        rt.mpb.SetFloat(IntensityId, layer.intensity);
+        rt.renderer.SetPropertyBlock(rt.mpb);
+
+        if (logStateWhenEmpty)
+            Debug.Log($"[BezierSwordSmear] Layer '{layer.name}': verts={_vertices.Count} tris={_triangles.Count} enabled={rt.renderer.enabled}");
     }
 
-    /// <summary>
-    /// 🔥 Tính normal smooth dọc ribbon — vuông góc với mặt phẳng ribbon.
-    /// Dùng central difference: lấy tangent dọc + hướng blade → cross.
-    /// </summary>
     private Vector3 ComputeSmoothNormal(int index)
     {
         var p = _smoothedPoints[index];
@@ -406,70 +508,36 @@ public class BezierSwordSmear : MonoBehaviour
 
             if (!flipWinding)
             {
-                // Front face CW
-                _triangles.Add(bL);
-                _triangles.Add(tL);
-                _triangles.Add(bR);
+                _triangles.Add(bL); _triangles.Add(tL); _triangles.Add(bR);
+                _triangles.Add(bR); _triangles.Add(tL); _triangles.Add(tR);
 
-                _triangles.Add(bR);
-                _triangles.Add(tL);
-                _triangles.Add(tR);
-
-                // Back face CCW
                 if (doubleSided)
                 {
-                    _triangles.Add(bL);
-                    _triangles.Add(bR);
-                    _triangles.Add(tL);
-
-                    _triangles.Add(bR);
-                    _triangles.Add(tR);
-                    _triangles.Add(tL);
+                    _triangles.Add(bL); _triangles.Add(bR); _triangles.Add(tL);
+                    _triangles.Add(bR); _triangles.Add(tR); _triangles.Add(tL);
                 }
             }
             else
             {
-                _triangles.Add(bL);
-                _triangles.Add(bR);
-                _triangles.Add(tL);
-
-                _triangles.Add(bR);
-                _triangles.Add(tR);
-                _triangles.Add(tL);
+                _triangles.Add(bL); _triangles.Add(bR); _triangles.Add(tL);
+                _triangles.Add(bR); _triangles.Add(tR); _triangles.Add(tL);
 
                 if (doubleSided)
                 {
-                    _triangles.Add(bL);
-                    _triangles.Add(tL);
-                    _triangles.Add(bR);
-
-                    _triangles.Add(bR);
-                    _triangles.Add(tL);
-                    _triangles.Add(tR);
+                    _triangles.Add(bL); _triangles.Add(tL); _triangles.Add(bR);
+                    _triangles.Add(bR); _triangles.Add(tL); _triangles.Add(tR);
                 }
             }
         }
     }
 
-    // =========================================================
-    // RESET
-    // =========================================================
     private void ResetState()
     {
         _rawPoints.Clear();
         _smoothedPoints.Clear();
         _hasSmoothedPos = false;
-
-        if (_dynamicMesh != null)
-        {
-            _dynamicMesh.Clear();
-            _dynamicMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 1000f);
-        }
     }
 
-    // =========================================================
-    // DEBUG GIZMOS
-    // =========================================================
     private void OnDrawGizmos()
     {
         if (!drawGizmos) return;
@@ -484,5 +552,14 @@ public class BezierSwordSmear : MonoBehaviour
             Gizmos.DrawLine(p2.BasePos, p2.TipPos);
             Gizmos.DrawLine(p1.BasePos, p2.BasePos);
         }
+    }
+
+    static Vector3 CatmullRom(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, float t)
+    {
+        float t2 = t * t, t3 = t2 * t;
+        return 0.5f * ((2f * p1) +
+                       (-p0 + p2) * t +
+                       (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 +
+                       (-p0 + 3f * p1 - 3f * p2 + p3) * t3);
     }
 }

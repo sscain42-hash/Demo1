@@ -43,15 +43,15 @@ Material:
     m_Ints: []
     m_Floats:
     - _AlphaGamma: 1.81
-    - _Cull: 1
+    - _Cull: 0
     - _DebugFaces: 0
-    - _DistortionStrength: 0.444
+    - _DistortionStrength: 1.2
     - _EdgePow: 4.52
     - _MaskBoost: 4.78
-    - _NoiseAmount: 0.5
+    - _NoiseAmount: 1.5
     - _NoiseScale: 41.8
-    - _NoiseSpeed: 4.38
-    - _NoiseStrength: 2.02
+    - _NoiseSpeed: 8
+    - _NoiseStrength: 5
     - _UseProcNoise: 1
     m_Colors:
     - _DistortionSpeed: {r: 0.5, g: 0.2, b: 0, a: 0}
