@@ -1,16 +1,18 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 /// <summary>
 /// Runtime self-test cho jump animation state machine (CLazy P3_CLazyJump).
-/// Gắn vào scene (hoặc Player), bật autoRun để chạy tự động trong Play mode.
+/// Gắn vào scene (hoặc Player). Mặc định KHÔNG auto-run — nhấn ` (backquote)
+/// để mở debug console, gõ /test + Enter để chạy tests.
 /// Kết quả log ra Console dạng [JUMPTEST] PASS/FAIL + vẽ overlay trong Game view.
 /// </summary>
 public class JumpAnimationSelfTest : MonoBehaviour
 {
     [Header("Settings")]
-    [SerializeField] private bool autoRun = true;
+    [SerializeField] private bool autoRun = false;
     [SerializeField] private bool drawResults = true;
 
     private PlayerController _player;
@@ -21,6 +23,69 @@ public class JumpAnimationSelfTest : MonoBehaviour
     private int _passCount;
     private int _failCount;
     private bool _running;
+
+    // Debug console state
+    private bool _consoleOpen;
+    private string _consoleInput = "";
+
+    private void OnEnable()
+    {
+        var kb = Keyboard.current;
+        if (kb != null) kb.onTextInput += HandleConsoleTextInput;
+    }
+
+    private void OnDisable()
+    {
+        var kb = Keyboard.current;
+        if (kb != null) kb.onTextInput -= HandleConsoleTextInput;
+    }
+
+    private void HandleConsoleTextInput(char c)
+    {
+        if (!_consoleOpen) return;
+        if (c == '\n' || c == '\r' || c == '\b') return; // Enter/Backspace xử lý qua key poll
+        _consoleInput += c;
+    }
+
+    private void Update()
+    {
+        var kb = Keyboard.current;
+        if (kb == null) return;
+
+        // Toggle console bằng ` (backquote)
+        if (kb.backquoteKey.wasPressedThisFrame || kb.escapeKey.wasPressedThisFrame)
+        {
+            _consoleOpen = !_consoleOpen;
+            if (_consoleOpen) _consoleInput = "";
+        }
+
+        if (!_consoleOpen) return;
+
+        if (kb.backspaceKey.wasPressedThisFrame && _consoleInput.Length > 0)
+            _consoleInput = _consoleInput.Substring(0, _consoleInput.Length - 1);
+
+        if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)
+        {
+            ExecuteCommand(_consoleInput);
+            _consoleInput = "";
+        }
+    }
+
+    private void ExecuteCommand(string cmd)
+    {
+        cmd = cmd?.Trim();
+        if (string.IsNullOrEmpty(cmd)) return;
+
+        if (cmd.Equals("/test", System.StringComparison.OrdinalIgnoreCase))
+        {
+            Debug.Log("[JUMPTEST] Running tests via /test command...");
+            RunTests();
+        }
+        else
+        {
+            Debug.Log($"[JUMPTEST] Unknown command: '{cmd}' — try /test");
+        }
+    }
 
     private IEnumerator Start()
     {
@@ -304,6 +369,17 @@ public class JumpAnimationSelfTest : MonoBehaviour
 
     private void OnGUI()
     {
+        // Debug console — nhấn ` để mở, gõ /test + Enter
+        if (_consoleOpen)
+        {
+            float consoleW = 420f;
+            GUI.Box(new Rect((Screen.width - consoleW) * 0.5f, 12f, consoleW, 44f), "");
+            GUILayout.BeginArea(new Rect((Screen.width - consoleW) * 0.5f + 8f, 16f, consoleW - 16f, 40f));
+            GUILayout.Label("<b>DEVIN CONSOLE</b>  ( ` / Esc để đóng )");
+            GUILayout.Label($"> {_consoleInput}_");
+            GUILayout.EndArea();
+        }
+
         if (!drawResults || _results.Count == 0) return;
 
         float h = 20f + _results.Count * 18f;

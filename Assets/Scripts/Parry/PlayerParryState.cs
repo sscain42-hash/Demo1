@@ -47,6 +47,11 @@ public class PlayerParryState : PlayerBaseState, IImplicitTransitionable, IExclu
         _ctx.SetAttackLock(true);
         _ctx.SetVelocity(0f, _ctx.JumpVelocity, 0f);
 
+        // Parry anim play trên layer riêng qua CrossFadeInFixedTime trực tiếp —
+        // bypass MovementAnimationHandler → invalidate cache tránh đứng hình/giật
+        // khi quay về locomotion.
+        _ctx.AnimationHandler?.Invalidate();
+
         _ctx.RegisterVelocityProvider(this);
 
         PlayParryAnimation();

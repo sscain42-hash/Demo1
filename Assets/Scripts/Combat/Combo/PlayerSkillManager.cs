@@ -528,4 +528,14 @@ public class PlayerSkillManager : MonoBehaviour, IVelocityProvider, IComboCharac
         direction.y = 0;
         if (direction != Vector3.zero) transform.rotation = Quaternion.LookRotation(direction);
     }
+
+    // Vẽ hitbox gizmo trong Scene view khi đang Play — sáng = window đang active
+    private void OnDrawGizmos()
+    {
+        if (_comboEngine == null) return;
+        HitboxGizmoUtility.DrawHitboxWindows(
+            _ctx != null ? _ctx.transform : transform,
+            _comboEngine.CurrentAttackData,
+            _comboEngine.GetNormalizedTime());
+    }
 }

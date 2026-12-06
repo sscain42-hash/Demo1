@@ -322,15 +322,24 @@ public abstract class ComboEngineBase
 
         ApplyRotationForStep(aimDirection);
 
-        float totalDistance = window.targetDistance.magnitude;
+        // targetDistance là delta local-space ghi từ RootT curves (x=ngang, z=tiến).
+        // Transform sang world theo aimDirection: z âm = bước lùi, x = strafe — giữ nguyên vector.
+        Vector3 worldDelta = Quaternion.LookRotation(aimDirection) * window.targetDistance;
         float progressThisFrame = deltaInWindow / windowWidth;
-        float desiredDistanceThisFrame = totalDistance * progressThisFrame;
+        float desiredDistanceThisFrame = worldDelta.magnitude * progressThisFrame;
+        Vector3 stepDirection = worldDelta.sqrMagnitude > 0.0001f
+            ? worldDelta.normalized
+            : aimDirection;
 
-        return ComputeSafeDisplacement(aimDirection, desiredDistanceThisFrame, window.targetLayer);
+        return ComputeSafeDisplacement(stepDirection, desiredDistanceThisFrame, window.targetLayer);
     }
 
-    private Vector3 ComputeSafeDisplacement(Vector3 direction, float desiredDistance, LayerMask targetLayer)
+    private Vector3 ComputeSafeDisplacement(Vector3 direction, float signedDesiredDistance, LayerMask targetLayer)
     {
+        // Bước lùi (signed < 0) → cast ngược hướng để tránh xuyên vật cản phía sau
+        float distance = Mathf.Abs(signedDesiredDistance);
+        Vector3 castDirection = signedDesiredDistance < 0f ? -direction : direction;
+
         float pRadius = 0.5f;
         Vector3 rayOrigin = Actor.Transform.position + Vector3.up * 0.5f;
 
@@ -342,14 +351,14 @@ public abstract class ComboEngineBase
 
         LayerMask hitLayer = targetLayer != 0 ? targetLayer : Physics.DefaultRaycastLayers;
 
-        if (Physics.SphereCast(rayOrigin, pRadius, direction, out RaycastHit hit,
-                desiredDistance + StopOffset, hitLayer))
+        if (Physics.SphereCast(rayOrigin, pRadius, castDirection, out RaycastHit hit,
+                distance + StopOffset, hitLayer))
         {
             float safeDistance = Mathf.Max(0f, hit.distance - pRadius - StopOffset);
-            return direction * safeDistance;
+            return castDirection * Mathf.Min(distance, safeDistance);
         }
 
-        return direction * desiredDistance;
+        return castDirection * distance;
     }
 
     // =========================================================

@@ -25,6 +25,11 @@ public class PlayerAttackState : PlayerBaseState, IImplicitTransitionable
         _stateTimer = 0f;
         _ctx.SetAttackLock(true);
 
+        // Attack anim play qua Animator.Play trực tiếp (ComboEngine) — bypass
+        // MovementAnimationHandler → phải invalidate cache để khi hết đòn
+        // crossfade về Idle/Run không bị skip (gây đứng hình rồi giật).
+        _ctx.AnimationHandler?.Invalidate();
+
         Vector3 v = _ctx.Velocity;
         _ctx.SetVelocity(v.x * 0.3f, v.y, v.z * 0.3f);
      

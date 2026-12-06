@@ -234,4 +234,14 @@ public class EnemyAttack : MonoBehaviour, IComboCharacter, IDamageProvider
        Debug.LogWarning($"[EnemyAttack] {gameObject.name} gây sát thương cho {victim.name} bằng {attackType}");
 
     }
+
+    // Vẽ hitbox gizmo trong Scene view khi đang Play — sáng = window đang active
+    private void OnDrawGizmos()
+    {
+        if (_comboEngine == null) return;
+        HitboxGizmoUtility.DrawHitboxWindows(
+            _controller != null ? _controller.transform : transform,
+            _comboEngine.CurrentAttackData,
+            _comboEngine.GetNormalizedTime());
+    }
 }

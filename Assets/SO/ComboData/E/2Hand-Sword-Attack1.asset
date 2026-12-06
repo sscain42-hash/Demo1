@@ -13,7 +13,8 @@ MonoBehaviour:
   m_Name: 2Hand-Sword-Attack1
   m_EditorClassIdentifier: Assembly-CSharp::AttackData
   animationName: 2Hand-Sword-Attack2
-  damage: 0
+  useRootMotion: 1
+  rootMotionMultiplier: 1
   windows:
   - actionName: Slash
     startTime: 0.312
@@ -23,7 +24,13 @@ MonoBehaviour:
       positionOffset: {x: 0, y: 0.8, z: 0}
       rotationOffset: {x: 292, y: 90, z: 90}
       scale: {x: 0.5, y: 0.5, z: 0.5}
+    cursorStep: 0
     targetDistance: {x: 0, y: 0, z: 0}
+    hitBoxSize: {x: 1.5, y: 1.5, z: 2}
+    hitBoxOffset: {x: 0, y: 1, z: 1.5}
+    targetLayer:
+      serializedVersion: 2
+      m_Bits: 0
     eventEffects:
     - {fileID: 11400000, guid: 4c58a90411b8c8a4a9ea2d1519259975, type: 2}
     eventTriggered: 1
@@ -35,7 +42,13 @@ MonoBehaviour:
       positionOffset: {x: 0, y: 0, z: 0}
       rotationOffset: {x: 0, y: 0, z: 0}
       scale: {x: 1, y: 1, z: 1}
+    cursorStep: 0
     targetDistance: {x: 0, y: 0, z: 0}
+    hitBoxSize: {x: 1.5, y: 1.5, z: 2}
+    hitBoxOffset: {x: 0, y: 1, z: 1.5}
+    targetLayer:
+      serializedVersion: 2
+      m_Bits: 0
     eventEffects: []
     eventTriggered: 1
   - actionName: JumpCancel
@@ -46,7 +59,13 @@ MonoBehaviour:
       positionOffset: {x: 0, y: 0, z: 0}
       rotationOffset: {x: 0, y: 0, z: 0}
       scale: {x: 1, y: 1, z: 1}
+    cursorStep: 0
     targetDistance: {x: 0, y: 0, z: 0}
+    hitBoxSize: {x: 1.5, y: 1.5, z: 2}
+    hitBoxOffset: {x: 0, y: 1, z: 1.5}
+    targetLayer:
+      serializedVersion: 2
+      m_Bits: 0
     eventEffects: []
     eventTriggered: 1
   - actionName: DashCancel
@@ -57,17 +76,32 @@ MonoBehaviour:
       positionOffset: {x: 0, y: 0, z: 0}
       rotationOffset: {x: 0, y: 0, z: 0}
       scale: {x: 1, y: 1, z: 1}
+    cursorStep: 0
     targetDistance: {x: 0, y: 0, z: 0}
+    hitBoxSize: {x: 1.5, y: 1.5, z: 2}
+    hitBoxOffset: {x: 0, y: 1, z: 1.5}
+    targetLayer:
+      serializedVersion: 2
+      m_Bits: 0
     eventEffects: []
     eventTriggered: 1
   - actionName: Step
     startTime: 0
-    endTime: 0.303
+    endTime: 0.16666667
     enableVFX: 0
     vfxTransform:
       positionOffset: {x: 0, y: 0, z: 0}
       rotationOffset: {x: 0, y: 0, z: 0}
       scale: {x: 1, y: 1, z: 1}
+    cursorStep: 0
     targetDistance: {x: 0, y: 0, z: 7}
+    hitBoxSize: {x: 1.5, y: 1.5, z: 2}
+    hitBoxOffset: {x: 0, y: 1, z: 1.5}
+    targetLayer:
+      serializedVersion: 2
+      m_Bits: 0
     eventEffects: []
     eventTriggered: 1
+  useScreenShake: 1
+  shakeForce: 0.2
+  enableCameraZoom: 0

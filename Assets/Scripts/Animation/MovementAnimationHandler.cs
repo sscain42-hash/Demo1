@@ -77,6 +77,13 @@ public class MovementAnimationHandler : IAnimationHandler
     public void PlayAnimation(string animName, float transition = 0.1f)
     {
         if (_animator == null) return;
+        _lastPlayedHash = -1; // string-based không track hash — buộc lần int sau phải crossfade lại
         _animator.CrossFadeInFixedTime(animName, transition);
     }
+
+    /// <summary>
+    /// Gọi khi animation được play ngoài handler (attack/parry dùng Animator.Play trực tiếp)
+    /// để cache hash không còn đúng → state tiếp theo sẽ crossfade bình thường.
+    /// </summary>
+    public void Invalidate() => _lastPlayedHash = -1;
 }

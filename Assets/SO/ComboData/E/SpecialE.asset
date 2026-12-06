@@ -85,8 +85,8 @@ MonoBehaviour:
     eventEffects: []
     eventTriggered: 1
   - actionName: Step
-    startTime: 0.08479709
-    endTime: 0.21996437
+    startTime: 0.083333336
+    endTime: 0.21850061
     enableVFX: 0
     vfxTransform:
       positionOffset: {x: 0, y: 0, z: 0}
@@ -102,8 +102,8 @@ MonoBehaviour:
     eventEffects: []
     eventTriggered: 1
   - actionName: HitBox
-    startTime: 0.16666667
-    endTime: 0.7222222
+    startTime: 0
+    endTime: 0.083333336
     enableVFX: 0
     vfxTransform:
       positionOffset: {x: 0, y: 0, z: 0}

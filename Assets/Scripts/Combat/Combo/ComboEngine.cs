@@ -215,9 +215,14 @@ public class ComboEngine
             }
         }
 
-        float totalTargetDistance = window.targetDistance.magnitude;
+        // targetDistance là delta local-space ghi từ RootT curves (x=ngang, z=tiến).
+        // Transform sang world theo aimDirection: z âm = bước lùi, x = strafe — giữ nguyên vector.
+        Vector3 worldDelta = Quaternion.LookRotation(aimDirection) * window.targetDistance;
         float progressThisFrame = deltaInWindow / windowWidth;
-        float desiredDistanceThisFrame = totalTargetDistance * progressThisFrame;
+        float desiredDistanceThisFrame = worldDelta.magnitude * progressThisFrame;
+        Vector3 castDirection = worldDelta.sqrMagnitude > 0.0001f
+            ? worldDelta.normalized
+            : aimDirection;
 
         float pRadius = 0.5f;
         Vector3 rayOrigin = _actor.Transform.position + Vector3.up * 0.5f;
@@ -230,14 +235,16 @@ public class ComboEngine
 
         LayerMask hitLayer = window.targetLayer != 0 ? window.targetLayer : Physics.DefaultRaycastLayers;
 
-        if (Physics.SphereCast(rayOrigin, pRadius, aimDirection, out RaycastHit hit, desiredDistanceThisFrame + STOP_OFFSET, hitLayer))
+        float stepDistance = desiredDistanceThisFrame;
+
+        if (Physics.SphereCast(rayOrigin, pRadius, castDirection, out RaycastHit hit, stepDistance + STOP_OFFSET, hitLayer))
         {
             float safeDistance = Mathf.Max(0f, hit.distance - pRadius - STOP_OFFSET);
-            accumulatedDisplacement += aimDirection * safeDistance;
+            accumulatedDisplacement += castDirection * Mathf.Min(stepDistance, safeDistance);
         }
         else
         {
-            accumulatedDisplacement += aimDirection * desiredDistanceThisFrame;
+            accumulatedDisplacement += castDirection * stepDistance;
         }
     }
 
