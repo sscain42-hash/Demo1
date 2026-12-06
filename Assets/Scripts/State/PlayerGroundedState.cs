@@ -1,5 +1,7 @@
 public class PlayerGroundedState : PlayerBaseState
 {
+    private float _pendingLandImpact = -1f;
+
     public override StateCategory Category => StateCategory.Locomotion;
 
     public PlayerGroundedState(PlayerController ctx, PlayerStateFactory factory)
@@ -7,6 +9,15 @@ public class PlayerGroundedState : PlayerBaseState
 
     public override void EnterState()
     {
+        // Chỉ phát land anim khi THẬT SỰ rơi từ trên không đủ lâu
+        // (attack/dash trên đất re-enter Grounded cũng chạy EnterState → không được land;
+        //  micro-bounce do attack lunge < 0.2s airborne cũng không tính)
+        const float MIN_AIR_TIME_FOR_LAND = 0.2f;
+        _pendingLandImpact =
+            (_ctx.CameFromAir && _ctx.LastAirborneDuration >= MIN_AIR_TIME_FOR_LAND)
+                ? _ctx.AirFallSpeed
+                : 0f;
+        _ctx.CameFromAir = false;
         _ctx.JumpVelocity = -2f;
         _ctx.ResetJumps();
         InitializeSubState();
@@ -43,6 +54,15 @@ public class PlayerGroundedState : PlayerBaseState
 
     public override void InitializeSubState()
     {
+        // Vừa tiếp đất với impact đủ lớn → land recovery trước, rồi mới Idle/Run
+        if (_pendingLandImpact >= _ctx.LandAnimImpactThreshold)
+        {
+            _pendingLandImpact = -1f;
+            SetChildState(_factory.Land());
+            return;
+        }
+        _pendingLandImpact = -1f;
+
         if (_ctx.InputVector.magnitude < 0.01f)
             SetChildState(_factory.Idle());
         else

@@ -15,6 +15,7 @@ public class PlayerAirborneState : PlayerBaseState
     public override void EnterState()
     {
         _airborneTimer = 0f;
+        _ctx.CameFromAir = true;
         InitializeSubState();
     }
 
@@ -22,6 +23,7 @@ public class PlayerAirborneState : PlayerBaseState
     {
         _airborneTimer += _ctx.PlayerDeltaTime;
 
+        _ctx.HandleRotation();
         ApplyAirControl();
         CheckLanding();
 
@@ -30,12 +32,16 @@ public class PlayerAirborneState : PlayerBaseState
 
         CheckAirDashRequest();
         CheckDoubleJump();
+        UpdateFallDirectionAnim();
     }
 
     public override void InitializeSubState()
     {
-        // Có jump buffer → Jump. Ngược lại → Fall.
-        if (_ctx.JumpBufferCounter > 0f)
+        // Chỉ nhảy khi có NHẤN MỚI (TryJump) — JumpBufferCounter một mình bị giữ phím Space
+        // topping up mỗi frame → re-trigger takeoff liên tục.
+        // Và chỉ khi còn lượt nhảy (lần 1: JumpCount==0, lần 2: CanDoubleJump).
+        if (_ctx.TryJump && _ctx.JumpBufferCounter > 0f &&
+            (_ctx.JumpCount == 0 || _ctx.CanDoubleJump))
             SetChildState(_factory.Jump());
         else
             SetChildState(_factory.Fall());
@@ -53,21 +59,17 @@ public class PlayerAirborneState : PlayerBaseState
 
     protected virtual void CheckLanding()
     {
-        if (_ctx.CharController.isGrounded && Mathf.Abs(_ctx.JumpVelocity) < 2f)
-        {
-            SwitchState(_factory.Grounded());
-            return;
-        }
-        if (_ctx.IsGroundedStable)
-        {
-            SwitchState(_factory.Grounded());
-            return;
-        }
-        if (_ctx.IsGroundedRaw && Mathf.Abs(_ctx.JumpVelocity) < 1f)
-        {
-            SwitchState(_factory.Grounded());
-            return;
-        }
+        bool landing =
+            (_ctx.CharController.isGrounded && Mathf.Abs(_ctx.JumpVelocity) < 2f) ||
+            _ctx.IsGroundedStable ||
+            (_ctx.IsGroundedRaw && Mathf.Abs(_ctx.JumpVelocity) < 1f);
+
+        if (!landing) return;
+
+        // Ghi lại thời gian airborne — Grounded dùng để quyết định land anim
+        // (micro-bounce vài frame do attack lunge không tính là "rơi")
+        _ctx.LastAirborneDuration = _airborneTimer;
+        SwitchState(_factory.Grounded());
     }
 
     protected virtual void CheckAirDashRequest()
@@ -99,5 +101,37 @@ public class PlayerAirborneState : PlayerBaseState
             _childState = null;
         }
         SetChildState(_factory.Jump());
+    }
+
+    /// <summary>
+    /// Đang rơi + có input hướng → đổi sang directional air anim
+    /// (Front/Back/Side). Không input → Fall (Jump_Down loop).
+    /// </summary>
+    protected virtual void UpdateFallDirectionAnim()
+    {
+        // Chỉ can thiệp khi đang rơi thật (JumpVelocity <= 0)
+        if (_ctx.JumpVelocity > 0f) return;
+
+        // Không đụng vào takeoff / airdash / rise states
+        if (_childState is PlayerJumpState ||
+            _childState is PlayerAirDashState ||
+            _childState is PlayerAirRiseState) return;
+
+        PlayerBaseState desired = GetDesiredFallState();
+        if (desired != null && desired.GetType() != _childState?.GetType())
+        {
+            _childState?.ForceExit();
+            _childState = null;
+            SetChildState(desired);
+        }
+    }
+
+    private PlayerBaseState GetDesiredFallState()
+    {
+        Vector2 input = _ctx.InputVector;
+        if (input.sqrMagnitude < 0.16f) return _factory.Fall();
+        if (input.y > 0.5f) return _factory.AirFront();
+        if (input.y < -0.5f) return _factory.AirBack();
+        return _factory.AirSide();
     }
 }

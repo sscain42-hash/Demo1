@@ -42,9 +42,9 @@ public class CombatCameraAssist : MonoBehaviour
     {
         if (_orbitalFollow == null || _vcam == null || _targetLockManager == null) return;
 
-        // Track mouse input
-        Vector2 mouseDelta = new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y"));
-        if (mouseDelta.magnitude > 0.01f)
+        // Track look input (new Input System qua PlayerInputs)
+        Vector2 lookDelta = _playerController?._playerInputs?.Look ?? Vector2.zero;
+        if (lookDelta.magnitude > 0.01f)
             _lastMouseInputTime = Time.time;
 
         // Check if should assist

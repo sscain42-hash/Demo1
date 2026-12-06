@@ -8,6 +8,11 @@ public class PlayerStateFactory
     public PlayerBaseState Airborne() => new PlayerAirborneState(_ctx, this);
     public PlayerBaseState Jump() => new PlayerJumpState(_ctx, this);
     public PlayerBaseState Fall() => new PlayerFallState(_ctx, this);
+    public PlayerBaseState AirRise() => new PlayerAirRiseState(_ctx, this);
+    public PlayerBaseState AirFront() => new PlayerAirFrontState(_ctx, this);
+    public PlayerBaseState AirBack() => new PlayerAirBackState(_ctx, this);
+    public PlayerBaseState AirSide() => new PlayerAirSideState(_ctx, this);
+    public PlayerBaseState Land() => new PlayerLandState(_ctx, this);
     public PlayerBaseState Dash() => new PlayerDashState(_ctx, this);
     public PlayerBaseState AirDash() => new PlayerAirDashState(_ctx, this);
 

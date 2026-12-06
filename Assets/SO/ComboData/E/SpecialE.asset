@@ -34,7 +34,7 @@ MonoBehaviour:
     eventEffects: []
     eventTriggered: 1
   - actionName: ComboInputBuffer
-    startTime: 0.87200004
+    startTime: 0.38017687
     endTime: 1
     enableVFX: 0
     vfxTransform:
@@ -85,8 +85,8 @@ MonoBehaviour:
     eventEffects: []
     eventTriggered: 1
   - actionName: Step
-    startTime: 0
-    endTime: 0.2781109
+    startTime: 0.08479709
+    endTime: 0.21996437
     enableVFX: 0
     vfxTransform:
       positionOffset: {x: 0, y: 0, z: 0}

@@ -30,7 +30,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _DissolveDirection: 1
-    - _DissolveInvert: 0
+    - _DissolveInvert: 1
     - _DissolveSoftness: 0.177
     - _EdgeWidth: 0
     - _FadePower: 0.24

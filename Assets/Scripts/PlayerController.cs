@@ -95,6 +95,7 @@ public class PlayerController : CharacterActor,
 
     private Vector3 _velocity;
     private float _jumpVelocity;
+    private float _airFallSpeed;
     private Vector2 _inputVector;
     private Vector3 _appliedMovement;
 
@@ -209,11 +210,28 @@ public class PlayerController : CharacterActor,
     public bool IsGroundedStable => _groundedFrameCount >= GROUNDED_STABLE_FRAMES;
     public bool IsAirborneStable => _airborneFrameCount >= GROUNDED_STABLE_FRAMES;
 
+    /// <summary>Tốc độ rơi đỉnh kể từ lần rời đất gần nhất (dùng cho land anim).</summary>
+    public float AirFallSpeed => _airFallSpeed;
+
+    /// <summary>True khi vừa transition từ Airborne → Grounded (đặt bởi Airborne, consume bởi Grounded).</summary>
+    public bool CameFromAir { get; set; }
+
+    /// <summary>Thời gian (giây) đã ở trên không trước khi chạm đất — dùng phân biệt rơi thật vs micro-bounce.</summary>
+    public float LastAirborneDuration { get; set; }
+
     public int JumpCount => _jumpCount;
     public bool CanDoubleJump => _jumpCount > 0 && _jumpCount < MaxJumps;
 
-    public void RegisterJump() => _jumpCount++;
-    public void ResetJumps() => _jumpCount = 0;
+    public void RegisterJump()
+    {
+        _jumpCount++;
+        _airFallSpeed = 0f;
+    }
+    public void ResetJumps()
+    {
+        _jumpCount = 0;
+        _airFallSpeed = 0f;
+    }
 
     public float HitReactionIFrameTimer => _hitReactionIFrameTimer;
 
@@ -256,11 +274,8 @@ public class PlayerController : CharacterActor,
     public readonly int Anim_Run_BL = Animator.StringToHash("HumanM@Run01_BackwardLeft");
     public readonly int Anim_Run_BR = Animator.StringToHash("HumanM@Run01_BackwardRight");
 
-    public readonly int Anim_Jump_Begin = Animator.StringToHash("HumanM@Jump01 - Begin");
-    public readonly int Anim_Falling = Animator.StringToHash("HumanM@Fall01");
-    public readonly int Anim_Land = Animator.StringToHash("HumanM@Jump01 - Land");
-    /// <summary>Animation cho double jump — đổi trong Inspector sang clip HumanM khác nếu muốn.</summary>
-    public int Anim_DoubleJump = Animator.StringToHash("HumanM@Jump01");
+    /// <summary>Tốc độ rơi tối thiểu (m/s) để phát land animation.</summary>
+    [field: SerializeField] public float LandAnimImpactThreshold { get; private set; } = 4f;
     public readonly int Anim_Dash = Animator.StringToHash("HumanM@Dash01");
     public readonly int Anim_DashBack = Animator.StringToHash("DashBack");
     public readonly int HitReactionAnimName = Animator.StringToHash("KnockBack");
@@ -809,6 +824,11 @@ public class PlayerController : CharacterActor,
                 : GravityScaling * FallGravityMultiplier;
             _jumpVelocity += _gravity * gScale * PlayerDeltaTime;
             _jumpVelocity = Mathf.Max(_jumpVelocity, FallClamp);
+
+            // Track tốc độ rơi đỉnh — CHỈ khi thực sự airborne (isGrounded=false).
+            // Trên đất (dash/attack) jumpVelocity âm là bình thường, không phải fall.
+            if (_jumpVelocity < 0f && !_charController.isGrounded)
+                _airFallSpeed = Mathf.Max(_airFallSpeed, -_jumpVelocity);
         }
     }
 

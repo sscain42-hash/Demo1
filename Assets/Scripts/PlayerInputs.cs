@@ -97,6 +97,17 @@ public partial class PlayerInputs : MonoBehaviour
         _bufferedCommand = null;
     }
 
+    // === Test hooks (giả lập input cho PlayMode tests) ===
+    public void DebugPressJump()
+    {
+        JumpHeld = true;
+        BufferAction(BufferedAction.Jump);
+    }
+
+    public void DebugReleaseJump() => JumpHeld = false;
+
+    public void DebugSetMove(Vector2 v) => Move = v;
+
     // =========================================================
     // REGISTER INPUTS (New Input System Event Callbacks)
     // =========================================================

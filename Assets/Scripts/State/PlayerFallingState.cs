@@ -3,6 +3,7 @@ using UnityEngine;
 public class PlayerFallState : PlayerBaseState
 {
     private const float MAX_FALL_DURATION = 10f;
+    private static readonly int ANIM_AIR_FALL = Animator.StringToHash("Jump_Down_A_Loop");
     private float _timer;
 
     public override StateCategory Category => StateCategory.Locomotion;
@@ -16,7 +17,7 @@ public class PlayerFallState : PlayerBaseState
     public override void EnterState()
     {
         _timer = 0f;
-        _ctx.PlayAnimation(_ctx.Anim_Falling, 0.15f);
+        _ctx.PlayAnimation(ANIM_AIR_FALL, 0.15f);
     }
 
     protected override void UpdateState()
