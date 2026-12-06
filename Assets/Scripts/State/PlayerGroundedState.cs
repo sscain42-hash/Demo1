@@ -8,6 +8,7 @@ public class PlayerGroundedState : PlayerBaseState
     public override void EnterState()
     {
         _ctx.JumpVelocity = -2f;
+        _ctx.ResetJumps();
         InitializeSubState();
     }
 

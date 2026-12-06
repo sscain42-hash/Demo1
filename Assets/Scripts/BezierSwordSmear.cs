@@ -145,7 +145,6 @@ public class BezierSwordSmear : MonoBehaviour
 
             rt.go = new GameObject(name + "_Layer_" + l.name);
             rt.go.layer = gameObject.layer;
-            rt.go.transform.SetParent(transform, false);
             rt.go.AddComponent<MeshFilter>().sharedMesh = rt.mesh;
             rt.renderer = rt.go.AddComponent<MeshRenderer>();
             rt.renderer.sharedMaterial = l.material != null ? l.material : new Material(fallback);
@@ -248,11 +247,13 @@ public class BezierSwordSmear : MonoBehaviour
         Vector3 rawBase = basePoint.position;
         Vector3 rawTip = tipPoint.position;
 
-        float currentSpeed = Time.deltaTime > 0.0001f
-            ? Vector3.Distance(rawBase, _prevRawBasePos) / Time.deltaTime
+        float dt = Mathf.Min(Time.deltaTime, 0.05f);
+        float currentSpeed = dt > 0.0001f
+            ? Vector3.Distance(rawBase, _prevRawBasePos) / dt
             : 0f;
         float speedT = Mathf.InverseLerp(speedThresholdLow, speedThresholdHigh, currentSpeed);
-        float smoothFactor = Mathf.Lerp(0.4f, 1f, speedT);
+        float smoothSpeed = Mathf.Lerp(14f, 120f, speedT);
+        float smoothFactor = 1f - Mathf.Exp(-smoothSpeed * dt);
 
         if (!_hasSmoothedPos)
         {
@@ -339,7 +340,7 @@ public class BezierSwordSmear : MonoBehaviour
         {
             var p = _rawPoints[0];
             Vector3 delta = (p.TipPos - p.BasePos) * 0.05f;
-            _smoothedPoints.Add(new Sample { BasePos = p.BasePos - delta, TipPos = p.TipPos - delta });
+            _smoothedPoints.Add(new Sample { BasePos = p.BasePos - delta, TipPos = p.TipPos - delta, TimeAdded = p.TimeAdded });
             _smoothedPoints.Add(p);
             return;
         }
@@ -370,10 +371,17 @@ public class BezierSwordSmear : MonoBehaviour
                 Vector3 dir = (smoothTipRaw - smoothBase).normalized;
                 if (dir == Vector3.zero) dir = Vector3.forward;
 
-                float bladeLen = Vector3.Distance(p1.BasePos, p1.TipPos);
+                float bladeLen = Mathf.Lerp(
+                    Vector3.Distance(p1.BasePos, p1.TipPos),
+                    Vector3.Distance(p2.BasePos, p2.TipPos), t);
                 Vector3 smoothTip = smoothBase + dir * bladeLen;
 
-                _smoothedPoints.Add(new Sample { BasePos = smoothBase, TipPos = smoothTip });
+                _smoothedPoints.Add(new Sample
+                {
+                    BasePos = smoothBase,
+                    TipPos = smoothTip,
+                    TimeAdded = Mathf.Lerp(p1.TimeAdded, p2.TimeAdded, t)
+                });
             }
         }
     }
@@ -414,8 +422,6 @@ public class BezierSwordSmear : MonoBehaviour
         _uvs.Clear();
         _colors.Clear();
 
-        Matrix4x4 worldToLocal = transform.worldToLocalMatrix;
-
         int total = _smoothedPoints.Count;
 
         if (total < 2)
@@ -432,8 +438,8 @@ public class BezierSwordSmear : MonoBehaviour
             float age = (Time.time - s.TimeAdded) / layer.lifetime;
             float ageClamped = Mathf.Clamp01(age);
 
-            _vertices.Add(worldToLocal.MultiplyPoint3x4(s.BasePos));
-            _vertices.Add(worldToLocal.MultiplyPoint3x4(s.TipPos));
+            _vertices.Add(s.BasePos);
+            _vertices.Add(s.TipPos);
 
             // --- UV mapping bản cũ (uv.x = progress dọc cung) ---
             float progress = (float)i / (total - 1);
@@ -450,9 +456,8 @@ public class BezierSwordSmear : MonoBehaviour
 
             // --- Normal thủ công ---
             Vector3 nWS = ComputeSmoothNormal(i);
-            Vector3 nLocal = transform.InverseTransformDirection(nWS);
-            _normals.Add(nLocal);
-            _normals.Add(nLocal);
+            _normals.Add(nWS);
+            _normals.Add(nWS);
         }
 
         GenerateTriangles();

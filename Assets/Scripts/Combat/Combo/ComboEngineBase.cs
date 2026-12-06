@@ -466,10 +466,12 @@ public abstract class ComboEngineBase
         return Actor.Transform.forward;
     }
 
+    private Camera _mainCam;
+
     private Vector3 GetCameraForward()
     {
-        Camera mainCam = Camera.main;
-        if (mainCam != null) return mainCam.transform.forward;
+        if (_mainCam == null) _mainCam = Camera.main;
+        if (_mainCam != null) return _mainCam.transform.forward;
         return GetDefaultForward();
     }
 

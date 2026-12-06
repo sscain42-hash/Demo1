@@ -47,4 +47,9 @@ public class PlayerAirDashState : PlayerBaseState
             PopToParent();
         }
     }
+
+    protected override void ExitState()
+    {
+        _ctx.SetRotationLock(false);
+    }
 }

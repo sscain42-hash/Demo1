@@ -29,6 +29,7 @@ public class PlayerAirborneState : PlayerBaseState
         if (_ctx.CurrentState != this) return;
 
         CheckAirDashRequest();
+        CheckDoubleJump();
     }
 
     public override void InitializeSubState()
@@ -80,5 +81,23 @@ public class PlayerAirborneState : PlayerBaseState
             }
             SetChildState(_factory.AirDash());
         }
+    }
+
+    /// <summary>
+    /// Double jump: đã nhảy ít nhất 1 lần, còn lượt, và có nhấn jump mới.
+    /// Re-enter Jump state → phát lại Jump_Begin + velocity giảm nhẹ.
+    /// </summary>
+    protected virtual void CheckDoubleJump()
+    {
+        if (!_ctx.CanDoubleJump) return;
+        if (_childState is PlayerAirDashState) return;
+        if (!_ctx.TryJump || _ctx.JumpBufferCounter <= 0f) return;
+
+        if (_childState != null)
+        {
+            _childState.ForceExit();
+            _childState = null;
+        }
+        SetChildState(_factory.Jump());
     }
 }

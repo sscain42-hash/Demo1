@@ -15,6 +15,9 @@ namespace Combat.Parry
 
         private void OnGUI()
         {
+#if !UNITY_EDITOR && !DEVELOPMENT_BUILD
+            return;
+#endif
             if (!showDebugger) return;
 
             if (parryController == null)

@@ -14,11 +14,16 @@ public class PlayerJumpState : PlayerBaseState
 
     public override void EnterState()
     {
-        _ctx.PlayAnimation(_ctx.Anim_Jump_Begin, 0.05f);
-
-        _ctx.JumpVelocity = _ctx.InitialJumpVelocity;
+        bool isDoubleJump = _ctx.JumpCount > 0;
+        _ctx.PlayAnimation(isDoubleJump ? _ctx.Anim_DoubleJump : _ctx.Anim_Jump_Begin, 0.05f);
+        float multiplier = isDoubleJump ? _ctx.DoubleJumpVelocityMultiplier : 1f;
+        _ctx.JumpVelocity = _ctx.InitialJumpVelocity * multiplier;
         _ctx.JumpBufferCounter = 0f;
         _ctx.CoyoteCounter = 0f;
+
+        // Nuốt command để cùng 1 lần nhấn không trigger nhảy kép ngay lập tức
+        _ctx._playerInputs?.ConsumeCommand(BufferedAction.Jump);
+        _ctx.RegisterJump();
     }
 
     protected override void UpdateState()

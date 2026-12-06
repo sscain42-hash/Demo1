@@ -162,6 +162,8 @@ public class ComboEngine
         _lastNormalizedTime = currentNTime;
     }
 
+    private Camera _mainCam;
+
     private void ProcessStepWindow(ActionWindow window, float currentNTime, Vector3 accumulatedDisplacement)
     {
         float windowWidth = window.endTime - window.startTime;
@@ -173,7 +175,8 @@ public class ComboEngine
 
         if (deltaInWindow <= 0f) return;
 
-        Camera mainCam = Camera.main;
+        if (_mainCam == null) _mainCam = Camera.main;
+        Camera mainCam = _mainCam;
 
         Vector3 fallbackDirection;
         if (window.cursorStep)

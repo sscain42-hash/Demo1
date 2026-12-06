@@ -22,10 +22,17 @@ public class PlayerController : CharacterActor,
     [Header("Variable Gravity")]
     [field: SerializeField] public float GravityScaling { get; private set; } = 2.5f;
     [field: SerializeField] public float FallClamp { get; private set; } = -30f;
+    // Risk of Rain style: bay lên chậm/floaty, rơi xuống nhanh gọn
+    [field: SerializeField] public float RiseGravityMultiplier { get; private set; } = 0.55f;
+    [field: SerializeField] public float FallGravityMultiplier { get; private set; } = 1.3f;
 
     [Header("Coyote & Jump Buffer")]
     [field: SerializeField] public float CoyoteTime { get; private set; } = 0.15f;
     [field: SerializeField] public float JumpBufferTime { get; private set; } = 0.1f;
+
+    [Header("Double Jump")]
+    [field: SerializeField] public int MaxJumps { get; private set; } = 2;
+    [field: SerializeField] public float DoubleJumpVelocityMultiplier { get; private set; } = 0.85f;
 
     [Header("Dash Settings")]
     [field: SerializeField] public float DashForce { get; private set; } = 35f;
@@ -38,12 +45,15 @@ public class PlayerController : CharacterActor,
 
     [Header("Movement & Rotation")]
     [field: SerializeField] public float RotationSpeed { get; private set; } = 15f;
-    [field: SerializeField] public float AirControl { get; private set; } = 5f;
+    [field: SerializeField] public float AirControl { get; private set; } = 8f;
     [field: SerializeField] public Transform MainCamera { get; private set; }
 
     [Header("Responsive Movement")]
     [field: SerializeField] public float TAttack { get; private set; } = 0.1f;
     [field: SerializeField] public float TRelease { get; private set; } = 0.15f;
+    // Hệ số riêng cho air control — RoR style: điều khiển không trung linh hoạt hơn đất
+    [field: SerializeField] public float AirTAttack { get; private set; } = 0.18f;
+    [field: SerializeField] public float AirTRelease { get; private set; } = 0.28f;
 
     [Header("References")]
     [SerializeField] private PlayerSkillManager skillManager;
@@ -97,6 +107,7 @@ public class PlayerController : CharacterActor,
 
     private int _groundedFrameCount;
     private int _airborneFrameCount;
+    private int _jumpCount;
     private const int GROUNDED_STABLE_FRAMES = 3;
 
     private bool _isDashing;
@@ -198,6 +209,12 @@ public class PlayerController : CharacterActor,
     public bool IsGroundedStable => _groundedFrameCount >= GROUNDED_STABLE_FRAMES;
     public bool IsAirborneStable => _airborneFrameCount >= GROUNDED_STABLE_FRAMES;
 
+    public int JumpCount => _jumpCount;
+    public bool CanDoubleJump => _jumpCount > 0 && _jumpCount < MaxJumps;
+
+    public void RegisterJump() => _jumpCount++;
+    public void ResetJumps() => _jumpCount = 0;
+
     public float HitReactionIFrameTimer => _hitReactionIFrameTimer;
 
     public bool IsInParryMovement => CurrentState is PlayerParryMovementState;
@@ -242,6 +259,8 @@ public class PlayerController : CharacterActor,
     public readonly int Anim_Jump_Begin = Animator.StringToHash("HumanM@Jump01 - Begin");
     public readonly int Anim_Falling = Animator.StringToHash("HumanM@Fall01");
     public readonly int Anim_Land = Animator.StringToHash("HumanM@Jump01 - Land");
+    /// <summary>Animation cho double jump — đổi trong Inspector sang clip HumanM khác nếu muốn.</summary>
+    public int Anim_DoubleJump = Animator.StringToHash("HumanM@Jump01");
     public readonly int Anim_Dash = Animator.StringToHash("HumanM@Dash01");
     public readonly int Anim_DashBack = Animator.StringToHash("DashBack");
     public readonly int HitReactionAnimName = Animator.StringToHash("KnockBack");
@@ -691,7 +710,7 @@ public class PlayerController : CharacterActor,
         _inputHandler = new CameraRelativeInputHandler(MainCamera, _playerInputs);
 
         _groundMovementHandler = new ResponsiveMovementHandler(RunMaxSpeed, TAttack, TRelease);
-        _airMovementHandler = new ResponsiveMovementHandler(RunMaxSpeed, TAttack * 2f, TRelease * 2f);
+        _airMovementHandler = new ResponsiveMovementHandler(RunMaxSpeed, AirTAttack, AirTRelease);
     }
 
     private void ComputePhysicsConstants()
@@ -784,7 +803,11 @@ public class PlayerController : CharacterActor,
         }
         else
         {
-            _jumpVelocity += _gravity * GravityScaling * PlayerDeltaTime;
+            // RoR style: đang bay lên (velocity > 0) → gravity nhẹ/floaty; đang rơi → gravity mạnh/gọn
+            float gScale = _jumpVelocity > 0f
+                ? GravityScaling * RiseGravityMultiplier
+                : GravityScaling * FallGravityMultiplier;
+            _jumpVelocity += _gravity * gScale * PlayerDeltaTime;
             _jumpVelocity = Mathf.Max(_jumpVelocity, FallClamp);
         }
     }

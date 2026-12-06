@@ -16,7 +16,7 @@ Material:
   - _USEPROCNOISE_ON
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
-  m_DoubleSidedGI: 0
+  m_DoubleSidedGI: 1
   m_CustomRenderQueue: -1
   stringTagMap: {}
   disabledShaderPasses: []
@@ -25,7 +25,7 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BumpMap:
-        m_Texture: {fileID: 2800000, guid: 08f1208f4dfdfb549a5b036f237ffaed, type: 3}
+        m_Texture: {fileID: 2800000, guid: ed501042640dd88438543204b8188a5e, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _DistortionTex:
@@ -45,18 +45,18 @@ Material:
     - _AlphaGamma: 1.81
     - _Cull: 0
     - _DebugFaces: 0
-    - _DistortionStrength: 1.2
-    - _EdgePow: 4.52
-    - _MaskBoost: 4.78
-    - _NoiseAmount: 1.5
-    - _NoiseScale: 41.8
-    - _NoiseSpeed: 8
-    - _NoiseStrength: 5
+    - _DistortionStrength: 0.229
+    - _EdgePow: 10
+    - _MaskBoost: 1
+    - _NoiseAmount: 0.187
+    - _NoiseScale: 9.7
+    - _NoiseSpeed: 4.77
+    - _NoiseStrength: 0.47
     - _UseProcNoise: 1
     m_Colors:
     - _DistortionSpeed: {r: 0.5, g: 0.2, b: 0, a: 0}
-    - _EdgeColor: {r: 1, g: 1, b: 1, a: 1}
-    - _GlassTint: {r: 1, g: 1, b: 1, a: 1}
+    - _EdgeColor: {r: 0.4188679, g: 0.4188679, b: 0.4188679, a: 0}
+    - _GlassTint: {r: 1, g: 1, b: 1, a: 0}
     - _Speed: {r: 0.5, g: 0, b: 0, a: 0}
     - _TrailColor: {r: 0.8705506, g: 0.8705506, b: 0.8705506, a: 1}
   m_BuildTextureStacks: []
