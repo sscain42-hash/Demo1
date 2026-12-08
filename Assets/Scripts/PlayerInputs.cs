@@ -102,11 +102,18 @@ public partial class PlayerInputs : MonoBehaviour
     {
         JumpHeld = true;
         BufferAction(BufferedAction.Jump);
+        Debug.Log($"[PlayerInputs] DebugPressJump called - JumpHeld={JumpHeld}, HasCommand(Jump)={HasCommand(BufferedAction.Jump)}");
     }
 
     public void DebugReleaseJump() => JumpHeld = false;
 
     public void DebugSetMove(Vector2 v) => Move = v;
+
+    public void DebugPressAttack()
+    {
+        BufferAction(BufferedAction.NormalAttack);
+        Debug.Log($"[PlayerInputs] DebugPressAttack called - HasCommand(NormalAttack)={HasCommand(BufferedAction.NormalAttack)}");
+    }
 
     // =========================================================
     // REGISTER INPUTS (New Input System Event Callbacks)

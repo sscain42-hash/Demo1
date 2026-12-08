@@ -1,0 +1,1 @@
+{"csharpCode": "var test = Object.FindFirstObjectByType<JumpAnimationSelfTest>(); if (test != null) { test.RunTests(); Debug.Log(\"Running tests without CrossFade in ExitState\"); } else { Debug.Log(\"JumpAnimationSelfTest not found in scene\"); }"}

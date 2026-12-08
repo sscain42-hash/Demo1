@@ -12,7 +12,8 @@ public class PlayerIdleState : PlayerBaseState
 
     public override void EnterState()
     {
-        _ctx.PlayAnimation(_ctx.ID_Idle, 0.2f);
+        _ctx.PlayAnimation(_ctx.ID_Idle, 0.3f);
+        Debug.Log($"[STATE] PlayerIdleState.Enter — animHash={_ctx.ID_Idle} transition=0.3s");
     }
 
     protected override void UpdateState()

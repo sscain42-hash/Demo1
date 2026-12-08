@@ -15,7 +15,7 @@ public class PlayerLandState : PlayerBaseState
 
     public override StateCategory Category => StateCategory.Locomotion;
 
-    public PlayerLandState(PlayerController ctx, PlayerStateFactory factory)
+    public PlayerLandState(PlayerController ctx, PlayerStateFactory factory, bool moving)
         : base(ctx, factory)
     {
         _isChildState = true;

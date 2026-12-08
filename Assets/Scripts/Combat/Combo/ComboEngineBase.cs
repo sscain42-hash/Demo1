@@ -103,6 +103,17 @@ public abstract class ComboEngineBase
         {
             CurrentStepDisplacement = Vector3.zero;
             CurrentStepVelocity = Vector3.zero;
+
+            // 🔥 CrossFade về idle mượt khi cancel combo (chỉ cho player)
+            if (Animator != null && Actor.GameObject != null)
+            {
+                var player = Actor.GameObject.GetComponent<PlayerController>();
+                if (player != null)
+                {
+                    Animator.CrossFadeInFixedTime(player.ID_Idle, 0.25f);
+                }
+            }
+
             return;
         }
 

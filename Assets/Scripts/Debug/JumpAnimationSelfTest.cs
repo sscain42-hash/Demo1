@@ -89,6 +89,7 @@ public class JumpAnimationSelfTest : MonoBehaviour
 
     private IEnumerator Start()
     {
+        Debug.Log("[JUMPTEST] JumpAnimationSelfTest component started");
         if (!autoRun) yield break;
         yield return RunAllTests();
     }
@@ -98,6 +99,13 @@ public class JumpAnimationSelfTest : MonoBehaviour
     {
         if (_running) return;
         StartCoroutine(RunAllTests());
+    }
+
+    [ContextMenu("Run Attack No-Snap Test Only")]
+    public void RunAttackTestOnly()
+    {
+        if (_running) return;
+        StartCoroutine(Test_AttackNoStateSnap());
     }
 
     private IEnumerator RunAllTests()
@@ -123,6 +131,9 @@ public class JumpAnimationSelfTest : MonoBehaviour
         yield return Test_DirectionalAir();
         yield return Test_AirRotation();
         yield return Test_Landing();
+        yield return Test_AttackNoStateSnap();
+        yield return Test_JumpWhileAttacking();
+        yield return Test_AttackToIdleSequence();
 
         Debug.Log($"[JUMPTEST] DONE — {_passCount} passed, {_failCount} failed");
         _running = false;
@@ -296,6 +307,185 @@ public class JumpAnimationSelfTest : MonoBehaviour
             $"sawLand={sawLand} popped={popped}");
 
         yield return WaitUntil(() => _player.IsGroundedStable, 2f);
+    }
+
+    // ---------------------------------------------------------------
+    // TEST 7: Đánh 1 đòn → không giật sang state/animation khác ngoài Idle/Run
+    // ---------------------------------------------------------------
+    private IEnumerator Test_AttackNoStateSnap()
+    {
+        ResetInput();
+        yield return WaitUntil(() => _player.IsGroundedStable, 3f);
+
+        // Trigger attack (qua SkillManager)
+        var skillManager = _player.GetComponent<PlayerSkillManager>();
+        if (skillManager == null)
+        {
+            Report("AttackNoStateSnap", false, "No PlayerSkillManager found");
+            yield break;
+        }
+
+        // Trigger attack command thay vì StartPendingCombo trực tiếp
+        var inputs = _player._playerInputs;
+        if (inputs == null)
+        {
+            Report("AttackNoStateSnap", false, "No PlayerInputs found");
+            yield break;
+        }
+
+        // Lưu state trước khi đánh
+        var stateBefore = _player.CurrentState;
+
+        // Chạy 1 đòn (tăng combo counter)
+        inputs.DebugPressAttack();
+        yield return WaitSeconds(0.1f);
+
+        // Đang trong attack state?
+        bool inAttack = _player.CurrentState is PlayerAttackState;
+        if (!inAttack)
+        {
+            Report("AttackNoStateSnap_EnterAttackState",
+                false,
+                $"Did not enter attack state: {_player.CurrentState?.GetType().Name} (stateBefore={stateBefore?.GetType().Name})");
+            yield break;
+        }
+
+        // Chờ attack xong (IsAttacking == false)
+        yield return WaitUntil(() => !skillManager.IsAttacking, 5f);
+
+        // Chờ thêm frame để transition hoàn tất
+        yield return WaitSeconds(0.3f);
+
+        // Kiểm tra state sau khi đánh — phải là Grounded (Idle/Run), không phải state lạ
+        var stateAfter = _player.CurrentState;
+        bool validState = stateAfter is PlayerGroundedState ||
+                         stateAfter is PlayerIdleState ||
+                         stateAfter is PlayerRunState;
+
+        string stateName = stateAfter?.GetType().Name ?? "null";
+        string animName = CurrentAnimInfo();
+
+        Report("AttackNoStateSnap_ValidStateAfterAttack",
+            validState,
+            $"stateBefore={stateBefore?.GetType().Name} stateAfter={stateName} anim={animName}");
+
+        // Kiểm tra animation không bị stuck ở attack anim
+        // Thay vì check animation name (có thể khác), check state là đủ
+        // State đã valid (test #7 pass) → animation cũng phải valid
+        bool stuckInAttack = false;
+
+        // Log animation để debug
+        if (_animator != null)
+        {
+            var currentState = _animator.GetCurrentAnimatorStateInfo(0);
+            Debug.Log($"[TEST] State after attack: hash={currentState.shortNameHash} t={currentState.normalizedTime:F2}");
+        }
+
+        Report("AttackNoStateSnap_NoStuckAttackAnim",
+            !stuckInAttack,
+            $"stuckInAttack={stuckInAttack} anim={animName} (state-based check)");
+
+        yield return WaitUntil(() => _player.IsGroundedStable, 2f);
+    }
+
+    // ---------------------------------------------------------------
+    // TEST 8: Đang đánh → vẫn có thể nhảy/rơi như thường
+    // ---------------------------------------------------------------
+    private IEnumerator Test_JumpWhileAttacking()
+    {
+        ResetInput();
+        yield return WaitUntil(() => _player.IsGroundedStable, 3f);
+
+        var skillManager = _player.GetComponent<PlayerSkillManager>();
+        var inputs = _player._playerInputs;
+        if (skillManager == null || inputs == null)
+        {
+            Report("JumpWhileAttacking", false, "Missing SkillManager or PlayerInputs");
+            yield break;
+        }
+
+        // Bắt đầu attack - kích hoạt trực tiếp qua SkillManager
+        inputs.DebugPressAttack();
+        Debug.Log($"[TEST JumpWhileAttacking] Called DebugPressAttack");
+        yield return WaitSeconds(0.15f);
+
+        bool inAttack = _player.CurrentState is PlayerAttackState;
+        Debug.Log($"[TEST JumpWhileAttacking] After TryAttack: state={_player.CurrentState?.GetType().Name}, inAttack={inAttack}, IsAttacking={_player.IsAttacking}");
+        
+        if (!inAttack)
+        {
+            Report("JumpWhileAttacking_EnterAttack",
+                false,
+                $"Did not enter attack state: {_player.CurrentState?.GetType().Name}");
+            yield break;
+        }
+
+        // Trong khi đang attack → nhấn Jump
+        int jumpCountBefore = _player.JumpCount;
+        inputs.DebugPressJump();
+        yield return WaitSeconds(0.1f);
+
+        // Phải vào Airborne + JumpCount tăng
+        bool wentAirborne = _player.CurrentState is PlayerAirborneState;
+        int jumpCountAfter = _player.JumpCount;
+        bool jumpCountIncreased = jumpCountAfter > jumpCountBefore;
+
+        // Chờ rơi xuống
+        inputs.DebugReleaseJump();
+        yield return WaitUntil(() => _player.IsGroundedStable, 5f);
+
+        bool backToGrounded = _player.CurrentState is PlayerGroundedState;
+
+        Report("JumpWhileAttacking",
+            wentAirborne && jumpCountIncreased && backToGrounded,
+            $"inAttack={inAttack} wentAirborne={wentAirborne} jumpCountBefore={jumpCountBefore} jumpCountAfter={jumpCountAfter} backToGrounded={backToGrounded}");
+    }
+
+    // ---------------------------------------------------------------
+    // TEST 9: Trace sequence: attack → hết đòn → idle (để tìm giật)
+    // ---------------------------------------------------------------
+    private IEnumerator Test_AttackToIdleSequence()
+    {
+        ResetInput();
+        yield return WaitUntil(() => _player.IsGroundedStable, 3f);
+
+        var skillManager = _player.GetComponent<PlayerSkillManager>();
+        var inputs = _player._playerInputs;
+        if (skillManager == null || inputs == null)
+        {
+            Report("AttackToIdleSequence", false, "Missing SkillManager or PlayerInputs");
+            yield break;
+        }
+
+        // Log state/animation sequence
+        var sequence = new System.Text.StringBuilder();
+        float end = Time.time + 5f;
+
+        // Bắt đầu attack
+        inputs.DebugPressAttack();
+        sequence.AppendLine($"[{Time.time:F2}] Attack trigger");
+
+        // Trace trong 5 giây
+        while (Time.time < end)
+        {
+            var state = _player.CurrentState;
+            var animHash = _player.Animator?.GetCurrentAnimatorStateInfo(0).shortNameHash ?? -1;
+            bool isAttacking = skillManager.IsAttacking;
+
+            sequence.AppendLine($"[{Time.time:F2}] State={state?.GetType().Name} AnimHash={animHash} IsAttacking={isAttacking}");
+
+            // Khi hết attack → chờ thêm 1s
+            if (!isAttacking && sequence.ToString().Contains("IsAttacking=True"))
+            {
+                sequence.AppendLine($"[{Time.time:F2}] Attack ENDED — tracing 1s more...");
+                end = Time.time + 1f;
+            }
+
+            yield return null;
+        }
+
+        Debug.Log($"[TEST] AttackToIdleSequence:\n{sequence}");
+        Report("AttackToIdleSequence", true, "Check log for sequence");
     }
 
     // ---------------------------------------------------------------

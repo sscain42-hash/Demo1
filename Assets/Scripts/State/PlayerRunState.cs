@@ -12,7 +12,8 @@ public class PlayerRunState : PlayerBaseState
 
     public override void EnterState()
     {
-        _ctx.PlayAnimation(_ctx.GetMovementAnimation(), 0.1f);
+        _ctx.PlayAnimation(_ctx.GetMovementAnimation(), 0.3f);
+        Debug.Log($"[STATE] PlayerRunState.Enter — animHash={_ctx.GetMovementAnimation()} transition=0.3s");
     }
 
     protected override void UpdateState()

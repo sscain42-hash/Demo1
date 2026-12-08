@@ -51,12 +51,19 @@ public class BezierSwordSmear : MonoBehaviour
     [SerializeField] private float speedThresholdHigh = 15f;
     [SerializeField] private int maxSubSteps = 256;
 
+    [Header("Low-FPS Smoothing")]
+    [SerializeField] private float lowFpsSmoothing = 0.5f;
+
     [Header("Mesh Rendering")]
     [Tooltip("Tạo cả 2 mặt — bắt buộc nếu material Cull Back")]
     [SerializeField] private bool doubleSided = true;
 
     [Tooltip("Đảo winding order — dùng khi mesh bị lộn mặt")]
     [SerializeField] private bool flipWinding = false;
+
+    [Header("Preset System (Epic-style)")]
+    [Tooltip("Nếu preset được gán, override các setting thủ công bằng preset config")]
+    [SerializeField] private SwordTrailPreset preset;
 
     [Header("Layers")]
     public List<Layer> layers = new List<Layer>();
@@ -101,6 +108,9 @@ public class BezierSwordSmear : MonoBehaviour
     private readonly List<Color> _colors = new List<Color>();
 
     private float maxLifetime;
+    private float _particleTimer;
+    private int _dissolveId;
+    private int _colorId;
     static readonly int IntensityId = Shader.PropertyToID("_Intensity");
 
     // ---------- defaults ----------
@@ -126,6 +136,12 @@ public class BezierSwordSmear : MonoBehaviour
     // ---------- lifecycle ----------
     void Awake()
     {
+        // Áp dụng preset nếu có
+        if (preset != null)
+        {
+            ApplyPreset();
+        }
+
         if (layers == null || layers.Count == 0)
         {
             Debug.LogWarning("[BezierSwordSmear] Không có layer trong Inspector. Thêm ít nhất 1 layer với material.");
@@ -154,6 +170,37 @@ public class BezierSwordSmear : MonoBehaviour
             rt.mpb = new MaterialPropertyBlock();
 
             runtimes.Add(rt);
+        }
+
+        // Cache shader property IDs từ preset
+        if (preset != null && !string.IsNullOrEmpty(preset.dissolvePropertyName))
+            _dissolveId = Shader.PropertyToID(preset.dissolvePropertyName);
+        _colorId = Shader.PropertyToID("_Color");
+    }
+
+    private void ApplyPreset()
+    {
+        if (preset == null) return;
+
+        time = preset.trailLifetime;
+        minVertexDistance = preset.minSectionDistance;
+        // lowFpsSmoothing chưa có field runtime — bỏ qua tạm
+
+        // Convert preset layers to legacy layers (preserve backward compat)
+        if (preset.layers != null && preset.layers.Length > 0)
+        {
+            layers.Clear();
+            foreach (var pl in preset.layers)
+            {
+                layers.Add(new Layer
+                {
+                    name = "PresetLayer",
+                    material = pl.material,
+                    lifetime = preset.trailLifetime,
+                    intensity = 1f,
+                    colorOverAge = new Gradient()
+                });
+            }
         }
     }
 
@@ -236,6 +283,7 @@ public class BezierSwordSmear : MonoBehaviour
         {
             GenerateSmoothedPoints();
             BuildLayers();
+            SpawnParticles(); // Spawn particle theo preset
         }
     }
 
@@ -408,11 +456,11 @@ public class BezierSwordSmear : MonoBehaviour
 
         for (int layerIdx = 0; layerIdx < layers.Count; layerIdx++)
         {
-            BuildLayer(layers[layerIdx], runtimes[layerIdx], maxFade);
+            BuildLayer(layers[layerIdx], runtimes[layerIdx], maxFade, layerIdx);
         }
     }
 
-    private void BuildLayer(Layer layer, LayerRuntime rt, float maxFade)
+    private void BuildLayer(Layer layer, LayerRuntime rt, float maxFade, int layerIdx)
     {
         rt.renderer.enabled = true;
 
@@ -429,6 +477,15 @@ public class BezierSwordSmear : MonoBehaviour
             if (logStateWhenEmpty)
                 Debug.LogWarning($"[BezierSwordSmear] Layer '{layer.name}': smoothed points < 2 ({total})");
             return;
+        }
+
+        // Tính dissolve cho toàn bộ layer (1 lần) dựa trên lifetime progress
+        float dissolve = 1f;
+        if (preset != null && _dissolveId != 0)
+        {
+            float layerAge = _isFading ? _fadeTimer / fadeDuration : 0f;
+            dissolve = Mathf.Lerp(preset.dissolveStartValue, preset.dissolveEndValue,
+                preset.dissolveCurve.Evaluate(layerAge));
         }
 
         for (int i = 0; i < total; i++)
@@ -450,6 +507,13 @@ public class BezierSwordSmear : MonoBehaviour
             Color ageColor = layer.colorOverAge.Evaluate(ageClamped);
             float alphaProgress = 1f - Mathf.Abs(progress - 0.5f) * 2f;
             float finalAlpha = alphaProgress * maxFade;
+
+            // Áp dụng alpha curve từ preset nếu có
+            if (preset != null && preset.layers != null && layerIdx < preset.layers.Length)
+            {
+                var pl = preset.layers[layerIdx];
+                finalAlpha *= pl.alphaCurve.Evaluate(ageClamped);
+            }
 
             _colors.Add(ageColor * finalAlpha * 0.5f);
             _colors.Add(ageColor * finalAlpha * 1.0f);
@@ -473,6 +537,15 @@ public class BezierSwordSmear : MonoBehaviour
 
         rt.renderer.GetPropertyBlock(rt.mpb);
         rt.mpb.SetFloat(IntensityId, layer.intensity);
+        rt.mpb.SetFloat(_dissolveId, dissolve);
+
+        // Color override từ preset layer
+        if (preset != null && preset.layers != null && layerIdx < preset.layers.Length)
+        {
+            var pl = preset.layers[layerIdx];
+            rt.mpb.SetColor(_colorId, pl.color);
+        }
+
         rt.renderer.SetPropertyBlock(rt.mpb);
 
         if (logStateWhenEmpty)
@@ -536,11 +609,30 @@ public class BezierSwordSmear : MonoBehaviour
         }
     }
 
+    private void SpawnParticles()
+    {
+        if (preset == null || preset.particlePrefab == null) return;
+
+        _particleTimer += Time.deltaTime;
+        if (_particleTimer < preset.particleSpawnRate) return;
+        _particleTimer = 0f;
+
+        if (_smoothedPoints.Count == 0) return;
+
+        // Spawn ở giữa trail (sample giữa)
+        int mid = _smoothedPoints.Count / 2;
+        var s = _smoothedPoints[mid];
+        Vector3 spawnPos = (s.BasePos + s.TipPos) * 0.5f + preset.particleOffset;
+
+        Instantiate(preset.particlePrefab, spawnPos, Quaternion.identity);
+    }
+
     private void ResetState()
     {
         _rawPoints.Clear();
         _smoothedPoints.Clear();
         _hasSmoothedPos = false;
+        _particleTimer = 0f;
     }
 
     private void OnDrawGizmos()

@@ -109,7 +109,8 @@ public class PlayerController : CharacterActor,
     private int _groundedFrameCount;
     private int _airborneFrameCount;
     private int _jumpCount;
-    private const int GROUNDED_STABLE_FRAMES = 3;
+    private const int GROUNDED_STABLE_FRAMES = 6; // ~0.1s @ 60fps
+    private const float AIRBORNE_VELOCITY_THRESHOLD = -3f; // Only fall if velocity < -3
 
     private bool _isDashing;
     private bool _isAttacking;
@@ -208,7 +209,7 @@ public class PlayerController : CharacterActor,
 
     public bool IsGroundedRaw => _charController.isGrounded;
     public bool IsGroundedStable => _groundedFrameCount >= GROUNDED_STABLE_FRAMES;
-    public bool IsAirborneStable => _airborneFrameCount >= GROUNDED_STABLE_FRAMES;
+    public bool IsAirborneStable => _airborneFrameCount >= GROUNDED_STABLE_FRAMES && JumpVelocity < AIRBORNE_VELOCITY_THRESHOLD;
 
     /// <summary>Tốc độ rơi đỉnh kể từ lần rời đất gần nhất (dùng cho land anim).</summary>
     public float AirFallSpeed => _airFallSpeed;
@@ -859,7 +860,12 @@ public class PlayerController : CharacterActor,
 
         if (best != null)
         {
-            _charController.Move(best.GetVelocityModifier() * Time.deltaTime);
+            Vector3 providerVelocity = best.GetVelocityModifier();
+            // Providers chỉ điều khiển horizontal — vẫn áp _jumpVelocity theo trục Y
+            // để CharacterController luôn "ấn" xuống đất, tránh isGrounded flicker
+            // gây false free-fall unlock trong PlayerAttackState.
+            Vector3 providerMotion = new Vector3(providerVelocity.x, _jumpVelocity, providerVelocity.z);
+            _charController.Move(providerMotion * Time.deltaTime);
             return;
         }
 

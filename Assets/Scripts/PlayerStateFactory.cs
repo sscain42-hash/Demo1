@@ -12,7 +12,8 @@ public class PlayerStateFactory
     public PlayerBaseState AirFront() => new PlayerAirFrontState(_ctx, this);
     public PlayerBaseState AirBack() => new PlayerAirBackState(_ctx, this);
     public PlayerBaseState AirSide() => new PlayerAirSideState(_ctx, this);
-    public PlayerBaseState Land() => new PlayerLandState(_ctx, this);
+    public PlayerBaseState Land() => new PlayerLandState(_ctx, this, false);
+    public PlayerBaseState Land(bool moving) => new PlayerLandState(_ctx, this, moving);
     public PlayerBaseState Dash() => new PlayerDashState(_ctx, this);
     public PlayerBaseState AirDash() => new PlayerAirDashState(_ctx, this);
 

@@ -236,6 +236,12 @@ public class PlayerSkillManager : MonoBehaviour, IVelocityProvider, IComboCharac
         state.comboResetTimer = 1.0f;
         state.currentIndex = 0;
         _activeState = null;
+
+        // 🔥 CrossFade về idle khi kết thúc combo
+        if (_ctx != null && _ctx.Animator != null)
+        {
+            _ctx.Animator.CrossFadeInFixedTime(_ctx.ID_Idle, 0.25f);
+        }
     }
 
     private void UpdateComboTimers(ComboState state)

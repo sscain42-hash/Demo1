@@ -1,3 +1,5 @@
+using UnityEngine;
+
 public class PlayerGroundedState : PlayerBaseState
 {
     private float _pendingLandImpact = -1f;
@@ -27,9 +29,10 @@ public class PlayerGroundedState : PlayerBaseState
     {
         _ctx.HandleRotation();
 
+        // Cho phép jump khi đang attack (game feel)
         if (_ctx.TryJump && _ctx.JumpBufferCounter > 0f)
         {
-            SwitchState(_factory.Airborne());   // 🔥 ĐỔI
+            SwitchState(_factory.Airborne());
             return;
         }
 
@@ -54,18 +57,26 @@ public class PlayerGroundedState : PlayerBaseState
 
     public override void InitializeSubState()
     {
-        // Vừa tiếp đất với impact đủ lớn → land recovery trước, rồi mới Idle/Run
+        // Vừa tiếp đất với impact đủ lớn → land recovery
         if (_pendingLandImpact >= _ctx.LandAnimImpactThreshold)
         {
             _pendingLandImpact = -1f;
-            SetChildState(_factory.Land());
+            bool moving = _ctx.InputVector.sqrMagnitude > 0.01f;
+            SetChildState(_factory.Land(moving));
+            Debug.Log($"[STATE] Grounded → Land (impact={_pendingLandImpact} moving={moving})");
             return;
         }
         _pendingLandImpact = -1f;
 
         if (_ctx.InputVector.magnitude < 0.01f)
+        {
             SetChildState(_factory.Idle());
+            Debug.Log($"[STATE] Grounded → Idle");
+        }
         else
+        {
             SetChildState(_factory.Run());
+            Debug.Log($"[STATE] Grounded → Run");
+        }
     }
 }

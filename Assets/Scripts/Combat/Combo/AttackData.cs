@@ -6,6 +6,7 @@ using UnityEngine;
 public class AttackData : ScriptableObject
 {
     public string animationName;
+    
     [Header("Root Motion")]
     [Tooltip("Nếu true, animation sẽ dùng root motion để di chuyển nhân vật")]
     public bool useRootMotion = true;
@@ -13,7 +14,9 @@ public class AttackData : ScriptableObject
     [Tooltip("Hệ số nhân root motion. 1 = giữ nguyên, 0.5 = giảm nửa")]
     [Range(0f, 2f)]
     public float rootMotionMultiplier = 1f;
+    
     public List<ActionWindow> windows = new List<ActionWindow>();
+    
     // Thêm vào ScriptableObject chứa dữ liệu đòn đánh của bạn
     [Header("Screen Shake")]
     public bool useScreenShake = true;
@@ -22,6 +25,24 @@ public class AttackData : ScriptableObject
     [Header("Camera Effect Settings")]
     public bool enableCameraZoom = false; // Tích chọn nếu chiêu này cần Zoom
 
+    [Header("Intent-Based State Locking (Wuthering Waves/DMC Style)")]
+    [Tooltip("Nếu true, đòn đánh sẽ LOCK nhân vật xuống đất trong suốt active/recovery")]
+    public bool isGroundLocked = true;
+
+    [Tooltip("Nếu true, cho phép chuyển sang Airborne khi có input nhảy hoặc hất tung")]
+    public bool allowAirTransition = false;
+
+    [Tooltip("Ngưỡng velocity Y để kích hoạt hất tung (launch hit)")]
+    [Range(0f, 20f)]
+    public float launchVelocityThreshold = 8f;
+
+    [Tooltip("Ngưỡng rơi từ trên cao để bỏ ground lock (rơi hẳn khỏi vách đá)")]
+    [Range(0f, 10f)]
+    public float stepDownHeightThreshold = 2f;
+
+    [Tooltip("Ngưỡng rơi tự do để cho phép chuyển sang Airborne (rơi nhẹ vẫn lock)")]
+    [Range(0f, 2f)]
+    public float fallHeightThreshold = 0.8f;
 
 }
 
