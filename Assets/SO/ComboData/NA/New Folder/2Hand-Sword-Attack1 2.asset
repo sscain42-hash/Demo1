@@ -22,7 +22,6 @@ MonoBehaviour:
       positionOffset: {x: 0, y: 0, z: 0}
       rotationOffset: {x: 0, y: 0, z: 0}
       scale: {x: 1, y: 1, z: 1}
-    cursorStep: 0
     targetDistance: {x: 0, y: 0, z: 0}
     hitBoxSize: {x: 1.5, y: 1.5, z: 2}
     hitBoxOffset: {x: 0, y: 1, z: 1.5}
@@ -39,7 +38,6 @@ MonoBehaviour:
       positionOffset: {x: 0, y: 0, z: 0}
       rotationOffset: {x: 0, y: 0, z: 0}
       scale: {x: 1, y: 1, z: 1}
-    cursorStep: 0
     targetDistance: {x: 0, y: 0, z: 0}
     hitBoxSize: {x: 1.5, y: 1.5, z: 2}
     hitBoxOffset: {x: 0, y: 1, z: 1.5}
@@ -56,7 +54,6 @@ MonoBehaviour:
       positionOffset: {x: 0, y: 0, z: 0}
       rotationOffset: {x: 0, y: 0, z: 0}
       scale: {x: 1, y: 1, z: 1}
-    cursorStep: 0
     targetDistance: {x: 0, y: 0, z: 0}
     hitBoxSize: {x: 1.5, y: 1.5, z: 2}
     hitBoxOffset: {x: 0, y: 1, z: 1.5}
@@ -73,7 +70,6 @@ MonoBehaviour:
       positionOffset: {x: 0, y: 0, z: 0}
       rotationOffset: {x: 0, y: 0, z: 0}
       scale: {x: 1, y: 1, z: 1}
-    cursorStep: 0
     targetDistance: {x: 0, y: 0, z: 0}
     hitBoxSize: {x: 1.5, y: 1.5, z: 2}
     hitBoxOffset: {x: 0, y: 1, z: 1.5}
@@ -90,7 +86,6 @@ MonoBehaviour:
       positionOffset: {x: 0, y: 0, z: 0}
       rotationOffset: {x: 0, y: 0, z: 0}
       scale: {x: 1, y: 1, z: 1}
-    cursorStep: 0
     targetDistance: {x: 0, y: 0, z: 11}
     hitBoxSize: {x: 2.7789338, y: 2.1256094, z: 2.458077}
     hitBoxOffset: {x: -0.07304233, y: 0.724577, z: 0.7290383}
@@ -107,7 +102,6 @@ MonoBehaviour:
       positionOffset: {x: 0, y: 0, z: 0}
       rotationOffset: {x: 0, y: 0, z: 0}
       scale: {x: 1, y: 1, z: 1}
-    cursorStep: 0
     targetDistance: {x: 0, y: 0, z: 0.01}
     hitBoxSize: {x: 2.7845764, y: 1.385202, z: 2.5782228}
     hitBoxOffset: {x: -0.26157284, y: 0.70128256, z: 0.6872768}
@@ -124,7 +118,6 @@ MonoBehaviour:
       positionOffset: {x: 0, y: 0, z: 0}
       rotationOffset: {x: 0, y: 0, z: 0}
       scale: {x: 1, y: 1, z: 1}
-    cursorStep: 0
     targetDistance: {x: 0, y: 0, z: 0.01}
     hitBoxSize: {x: 1, y: 1, z: 1}
     hitBoxOffset: {x: 0, y: 0, z: 0}

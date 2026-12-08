@@ -63,8 +63,13 @@ public class PlayerAttackState : PlayerBaseState, IImplicitTransitionable
             return;
         }
 
+        // Step window đang đẩy nhân vật → không unlock airborne giữa chừng,
+        // tránh chiêu lướt bị fall ngắt khi trượt khỏi mép/địa hình.
+        bool stepInProgress = _skillManager != null &&
+                              _skillManager.CurrentStepVelocity.sqrMagnitude > 0.0001f;
+
         // Rơi tự do vượt ngưỡng → mở khóa chuyển sang Airborne
-        if (isGroundLocked && shouldUnlockAirborne)
+        if (isGroundLocked && shouldUnlockAirborne && !stepInProgress)
         {
             Debug.Log($"[STATE] Attack → Intent-based unlock airborne (fall={_ctx.JumpVelocity:F2})");
             _ctx.SetAttackLock(false);

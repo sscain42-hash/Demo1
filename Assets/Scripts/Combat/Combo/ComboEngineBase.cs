@@ -316,17 +316,22 @@ public abstract class ComboEngineBase
 
         float clampLast = Mathf.Clamp(_lastNormalizedTime, window.startTime, window.endTime);
         float clampCurr = Mathf.Clamp(currentNTime, window.startTime, window.endTime);
-        float deltaInWindow = clampCurr - clampLast;
 
-        if (deltaInWindow <= 0f) return Vector3.zero;
+        // Game feel: smoothstep theo tiến độ window → step tăng tốc rồi giảm tốc
+        // mượt thay vì lao đều; tổng quãng đường tích lũy vẫn = worldDelta.
+        float uLast = (clampLast - window.startTime) / windowWidth;
+        float uCurr = (clampCurr - window.startTime) / windowWidth;
+        float easedDelta = SmoothStep(uCurr) - SmoothStep(uLast);
 
-        Vector3 fallback = window.cursorStep ? GetCameraForward() : GetDefaultForward();
+        if (easedDelta <= 0f) return Vector3.zero;
+
+        // Mọi Step đều lướt theo hướng camera (RoR2 style), giữ nguyên trục Y.
+        Vector3 fallback = GetCameraForward();
 
         Vector3 aimDirection;
         if (!TryGetStepOverrideDirection(window, out aimDirection))
             aimDirection = ResolveAimDirection(window, fallback);
 
-        aimDirection.y = 0;
         aimDirection = aimDirection.sqrMagnitude > 0.0001f
             ? aimDirection.normalized
             : Actor.Transform.forward;
@@ -336,8 +341,7 @@ public abstract class ComboEngineBase
         // targetDistance là delta local-space ghi từ RootT curves (x=ngang, z=tiến).
         // Transform sang world theo aimDirection: z âm = bước lùi, x = strafe — giữ nguyên vector.
         Vector3 worldDelta = Quaternion.LookRotation(aimDirection) * window.targetDistance;
-        float progressThisFrame = deltaInWindow / windowWidth;
-        float desiredDistanceThisFrame = worldDelta.magnitude * progressThisFrame;
+        float desiredDistanceThisFrame = worldDelta.magnitude * easedDelta;
         Vector3 stepDirection = worldDelta.sqrMagnitude > 0.0001f
             ? worldDelta.normalized
             : aimDirection;
@@ -493,6 +497,12 @@ public abstract class ComboEngineBase
         if (_mainCam == null) _mainCam = Camera.main;
         if (_mainCam != null) return _mainCam.transform.forward;
         return GetDefaultForward();
+    }
+
+    private static float SmoothStep(float t)
+    {
+        t = Mathf.Clamp01(t);
+        return t * t * (3f - 2f * t);
     }
 
     private void ResetFlags()

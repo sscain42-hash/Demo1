@@ -24,3 +24,13 @@ public interface IVelocityProvider
 /// PlayerController KHÔNG cần biết class cụ thể — chỉ check marker này.
 /// </summary>
 public interface IExclusiveVelocityProvider : IVelocityProvider { }
+
+/// <summary>
+/// MARKER INTERFACE — Provider điều khiển cả trục Y trong lúc active.
+///
+/// Bình thường ApplyMovement cộng providerVelocity.y với _jumpVelocity (gravity).
+/// Provider implement interface này (vd: Step window của combo) thì Y của nó
+/// là authoritative — gravity không cộng thêm, cho phép lướt lên/xuống theo
+/// hướng chỉ định mà không bị trọng lực triệt tiêu.
+/// </summary>
+public interface IStepAuthorityProvider : IVelocityProvider { }

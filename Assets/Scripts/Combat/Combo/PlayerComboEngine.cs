@@ -28,27 +28,23 @@ public class PlayerComboEngine : ComboEngineBase
 
     protected override Vector3 ResolveAimDirection(ActionWindow window, Vector3 fallback)
     {
-        Vector3 aim = fallback;
-
-        bool hasMoveInput = _player.InputVector.sqrMagnitude > 0.01f;
-        if (!hasMoveInput && _player.CombatDetection != null)
-        {
-            aim = _player.CombatDetection.GetNearestTargetDirection(
-                _player.transform.position,
-                fallback,
-                _player.gameObject,
-                flattenY: true);
-        }
-
-        return aim;
+        // Mọi Step đều lao theo hướng crosshair (fallback = GetCameraAimDirection),
+        // không soft-lock sang target.
+        return fallback;
     }
 
     protected override void ApplyRotationForStep(Vector3 aimDirection)
     {
         if (_player.Model == null || aimDirection == Vector3.zero) return;
 
+        // Model chỉ xoay theo yaw — aimDirection có thể có Y (địa hình/crosshair
+        // cao/thấp), flatten để nhân vật không bị ngửa/ngửa theo pitch.
+        Vector3 flatAim = aimDirection;
+        flatAim.y = 0f;
+        if (flatAim.sqrMagnitude < 0.001f) return;
+
         float beforeY = _player.transform.position.y;
-        _player.Model.rotation = Quaternion.LookRotation(aimDirection);
+        _player.Model.rotation = Quaternion.LookRotation(flatAim);
         float afterY = _player.transform.position.y;
 
         if (Mathf.Abs(afterY - beforeY) > 0.001f)

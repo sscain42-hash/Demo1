@@ -861,10 +861,16 @@ public class PlayerController : CharacterActor,
         if (best != null)
         {
             Vector3 providerVelocity = best.GetVelocityModifier();
-            // Providers chỉ điều khiển horizontal — vẫn áp _jumpVelocity theo trục Y
-            // để CharacterController luôn "ấn" xuống đất, tránh isGrounded flicker
-            // gây false free-fall unlock trong PlayerAttackState.
-            Vector3 providerMotion = new Vector3(providerVelocity.x, _jumpVelocity, providerVelocity.z);
+            // Providers chủ yếu điều khiển horizontal. Step window (IStepAuthorityProvider)
+            // có Y riêng — khi đang phát sinh step thì Y là authoritative (gravity không
+            // cộng, cho phép lướt lên/xuống); ngoài step window Y=0 → gravity bình thường.
+            // Provider khác (parry jump, lunge...) vẫn cộng dồn Y như cũ.
+            bool stepOwnsY = best is IStepAuthorityProvider &&
+                             Mathf.Abs(providerVelocity.y) > 0.001f;
+            float yMotion = stepOwnsY
+                ? providerVelocity.y
+                : providerVelocity.y + _jumpVelocity;
+            Vector3 providerMotion = new Vector3(providerVelocity.x, yMotion, providerVelocity.z);
             _charController.Move(providerMotion * Time.deltaTime);
             return;
         }

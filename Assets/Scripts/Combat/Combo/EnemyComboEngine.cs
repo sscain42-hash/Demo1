@@ -32,7 +32,10 @@ public class EnemyComboEngine : ComboEngineBase
     protected override void ApplyRotationForStep(Vector3 aimDirection)
     {
         if (aimDirection == Vector3.zero) return;
-        _enemy.transform.rotation = Quaternion.LookRotation(aimDirection);
+        Vector3 flatAim = aimDirection;
+        flatAim.y = 0f;
+        if (flatAim.sqrMagnitude < 0.001f) return;
+        _enemy.transform.rotation = Quaternion.LookRotation(flatAim);
     }
 
     // 🔥 TELEGRAPH → ParryController của Player

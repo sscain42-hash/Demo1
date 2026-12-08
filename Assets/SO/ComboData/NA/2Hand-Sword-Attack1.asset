@@ -24,7 +24,6 @@ MonoBehaviour:
       positionOffset: {x: 0, y: 0, z: 0}
       rotationOffset: {x: 0, y: 0, z: 0}
       scale: {x: 1, y: 1, z: 1}
-    cursorStep: 0
     targetDistance: {x: 0, y: 0, z: 0}
     hitBoxSize: {x: 1.5, y: 1.5, z: 2}
     hitBoxOffset: {x: 0, y: 1, z: 1.5}
@@ -41,7 +40,6 @@ MonoBehaviour:
       positionOffset: {x: 0, y: 0, z: 0}
       rotationOffset: {x: 0, y: 0, z: 0}
       scale: {x: 1, y: 1, z: 1}
-    cursorStep: 0
     targetDistance: {x: 0, y: 0, z: 0}
     hitBoxSize: {x: 1.5, y: 1.5, z: 2}
     hitBoxOffset: {x: 0, y: 1, z: 1.5}
@@ -58,7 +56,6 @@ MonoBehaviour:
       positionOffset: {x: 0, y: 0, z: 0}
       rotationOffset: {x: 0, y: 0, z: 0}
       scale: {x: 1, y: 1, z: 1}
-    cursorStep: 0
     targetDistance: {x: 0, y: 0, z: 0}
     hitBoxSize: {x: 1.5, y: 1.5, z: 2}
     hitBoxOffset: {x: 0, y: 1, z: 1.5}
@@ -75,7 +72,6 @@ MonoBehaviour:
       positionOffset: {x: 0, y: 0, z: 0}
       rotationOffset: {x: 0, y: 0, z: 0}
       scale: {x: 1, y: 1, z: 1}
-    cursorStep: 0
     targetDistance: {x: 0, y: 0, z: 0}
     hitBoxSize: {x: 1.5, y: 1.5, z: 2}
     hitBoxOffset: {x: 0, y: 1, z: 1.5}
@@ -92,7 +88,6 @@ MonoBehaviour:
       positionOffset: {x: 0, y: 0, z: 0}
       rotationOffset: {x: 0, y: 0, z: 0}
       scale: {x: 1, y: 1, z: 1}
-    cursorStep: 0
     targetDistance: {x: 0, y: 0, z: 0.01}
     hitBoxSize: {x: 3.887092, y: 1.385202, z: 2.9978914}
     hitBoxOffset: {x: 0.23547441, y: 0.70128256, z: 0.897111}
@@ -109,7 +104,6 @@ MonoBehaviour:
       positionOffset: {x: 0, y: 0, z: 0}
       rotationOffset: {x: 0, y: 0, z: 0}
       scale: {x: 1, y: 1, z: 1}
-    cursorStep: 0
     targetDistance: {x: 0, y: 0, z: 0.01}
     hitBoxSize: {x: 1, y: 1, z: 1}
     hitBoxOffset: {x: 0, y: 0, z: 0}
@@ -126,7 +120,6 @@ MonoBehaviour:
       positionOffset: {x: 0, y: 0, z: 0}
       rotationOffset: {x: 0, y: 0, z: 0}
       scale: {x: 1, y: 1, z: 1}
-    cursorStep: 1
     targetDistance: {x: -0.03767846, y: 0, z: -0.04284694}
     hitBoxSize: {x: 1, y: 1, z: 1}
     hitBoxOffset: {x: 0, y: 0, z: 0}
@@ -143,7 +136,6 @@ MonoBehaviour:
       positionOffset: {x: 0, y: 0, z: 0}
       rotationOffset: {x: 0, y: 0, z: 0}
       scale: {x: 1, y: 1, z: 1}
-    cursorStep: 1
     targetDistance: {x: 0.019287728, y: 0, z: 0.32243952}
     hitBoxSize: {x: 1, y: 1, z: 1}
     hitBoxOffset: {x: 0, y: 0, z: 0}
@@ -160,7 +152,6 @@ MonoBehaviour:
       positionOffset: {x: 0, y: 0, z: 0}
       rotationOffset: {x: 0, y: 0, z: 0}
       scale: {x: 1, y: 1, z: 1}
-    cursorStep: 1
     targetDistance: {x: -0.06508797, y: 0, z: 0.10437521}
     hitBoxSize: {x: 1, y: 1, z: 1}
     hitBoxOffset: {x: 0, y: 0, z: 0}
@@ -177,7 +168,6 @@ MonoBehaviour:
       positionOffset: {x: 0, y: 0, z: 0}
       rotationOffset: {x: 0, y: 0, z: 0}
       scale: {x: 1, y: 1, z: 1}
-    cursorStep: 1
     targetDistance: {x: -0.089205235, y: 0, z: 0.039706618}
     hitBoxSize: {x: 1, y: 1, z: 1}
     hitBoxOffset: {x: 0, y: 0, z: 0}
@@ -194,7 +184,6 @@ MonoBehaviour:
       positionOffset: {x: 0, y: 0, z: 0}
       rotationOffset: {x: 0, y: 0, z: 0}
       scale: {x: 1, y: 1, z: 1}
-    cursorStep: 1
     targetDistance: {x: -0.023478746, y: 0, z: -0.031225324}
     hitBoxSize: {x: 1, y: 1, z: 1}
     hitBoxOffset: {x: 0, y: 0, z: 0}
@@ -211,7 +200,6 @@ MonoBehaviour:
       positionOffset: {x: 0, y: 0, z: 0}
       rotationOffset: {x: 0, y: 0, z: 0}
       scale: {x: 1, y: 1, z: 1}
-    cursorStep: 1
     targetDistance: {x: 0.18300048, y: 0, z: -0.3500424}
     hitBoxSize: {x: 1, y: 1, z: 1}
     hitBoxOffset: {x: 0, y: 0, z: 0}
@@ -228,7 +216,6 @@ MonoBehaviour:
       positionOffset: {x: 0, y: 0, z: 0}
       rotationOffset: {x: 0, y: 0, z: 0}
       scale: {x: 1, y: 1, z: 1}
-    cursorStep: 1
     targetDistance: {x: -0.001145862, y: 0, z: -0.038884915}
     hitBoxSize: {x: 1, y: 1, z: 1}
     hitBoxOffset: {x: 0, y: 0, z: 0}

@@ -4,7 +4,7 @@ using System;
 using Combat.Parry;
 
 [DefaultExecutionOrder(-200)]
-public class PlayerSkillManager : MonoBehaviour, IVelocityProvider, IComboCharacter
+public class PlayerSkillManager : MonoBehaviour, IVelocityProvider, IStepAuthorityProvider, IComboCharacter
 {
     [Header("Core Dependencies")]
     [SerializeField] private PlayerInputs playerInputs;

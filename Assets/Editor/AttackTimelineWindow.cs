@@ -593,7 +593,6 @@ public class AttackTimelineWindow : EditorWindow
         if (actionName == "Step")
         {
             EditorGUILayout.Space(5);
-            EditorGUILayout.PropertyField(windowProp.FindPropertyRelative("cursorStep"), new GUIContent("Cursor Step"));
             EditorGUILayout.PropertyField(windowProp.FindPropertyRelative("targetDistance"), new GUIContent("Target Distance"));
             EditorGUILayout.PropertyField(windowProp.FindPropertyRelative("targetLayer"), new GUIContent("Target Layer (Chặn tường)"));
         }
@@ -912,7 +911,6 @@ public class AttackTimelineWindow : EditorWindow
             newElem.FindPropertyRelative("actionName").stringValue = "Step";
             newElem.FindPropertyRelative("startTime").floatValue = step.startTime / _selectedClip.length;
             newElem.FindPropertyRelative("endTime").floatValue = step.endTime / _selectedClip.length;
-            newElem.FindPropertyRelative("cursorStep").boolValue = true;
             newElem.FindPropertyRelative("targetDistance").vector3Value = step.delta;
 
             SerializedProperty sizeProp = newElem.FindPropertyRelative("hitBoxSize");

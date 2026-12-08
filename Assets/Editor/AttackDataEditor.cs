@@ -198,8 +198,7 @@ public class AttackDataEditor : Editor
                 {
                     EditorGUILayout.Space(2);
                     EditorGUILayout.LabelField("Step Movement Settings", EditorStyles.boldLabel);
-                    EditorGUILayout.PropertyField(windowRef.FindPropertyRelative("cursorStep"), new GUIContent("Cursor Step"));
-                    EditorGUILayout.PropertyField(windowRef.FindPropertyRelative("targetDistance"), new GUIContent("Target Distance"));
+                    EditorGUILayout.PropertyField(windowRef.FindPropertyRelative("targetDistance"), new GUIContent("Target Distance (theo hướng crosshair)"));
                 }
                 else if (currentAction == "HitBox")
                 {
