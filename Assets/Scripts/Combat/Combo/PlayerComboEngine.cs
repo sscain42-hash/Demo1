@@ -26,6 +26,15 @@ public class PlayerComboEngine : ComboEngineBase
 
     protected override Transform GetSwordTransform() => _player.SwordTransform;
 
+    // Trúng mục tiêu trên không → nâng nhẹ để giữ độ cao tấn công (RoR2-style hit pop)
+    // Giá trị tune trong PlayerController → Combat Feel → Hit Lift Velocity
+    protected override void OnLandedHit()
+    {
+        if (_player.IsGroundedRaw) return;
+        if (_player.JumpVelocity < _player.HitLiftVelocity)
+            _player.JumpVelocity = _player.HitLiftVelocity;
+    }
+
     protected override Vector3 ResolveAimDirection(ActionWindow window, Vector3 fallback)
     {
         // Mọi Step đều lao theo hướng crosshair (fallback = GetCameraAimDirection),

@@ -385,15 +385,19 @@ public class PlayerSkillManager : MonoBehaviour, IVelocityProvider, IStepAuthori
             return;
         }
 
-        // Jump cancel
-        if (_comboEngine.CanJumpCancelNow && playerInputs.HasCommand(BufferedAction.Jump))
+        // Dash cancel — chỉ trong DashCancel window.
+        // KHÔNG consume command: HandleDashStateRequest cần TryDash (HasCommand)
+        // còn true; bản thân Dash state sẽ consume khi Enter.
+        if (_comboEngine.CanDashCancelNow && playerInputs.HasCommand(BufferedAction.Dash))
         {
-            playerInputs.ConsumeCommand(BufferedAction.Jump);
             ForceCancelCombo(false);
-            _ctx.RequestState(StateRequestType.Jump);
-            OnJumpCancelRequested?.Invoke();
+            OnDashCancelRequested?.Invoke();
             return;
         }
+
+        // Jump cancel: KHÔNG xử lý ở đây — PlayerAttackState.UpdateState tự
+        // check TryJump và switch sang Airborne (command phải còn nguyên để
+        // Airborne → Jump child phát hiện nhấn nhảy và thực hiện double jump).
 
         // Combo window — chuyển bước hoặc đổi combo
         if (_comboEngine.IsComboWindowActive)

@@ -12,19 +12,18 @@ public class PlayerController : CharacterActor,
 {
     #region CONFIGURATION
 
-    [Header("GDC 2016 Constants")]
-    [field: SerializeField] public float JumpHeight { get; private set; } = 6f;
-    [field: SerializeField] public float TimeToJumpApex { get; private set; } = 0.4f;
+    [Header("GDC 2016 Constants — RoR2 style: apex ~0.5s, cao ~3m")]
+    [field: SerializeField] public float JumpHeight { get; private set; } = 3f;
+    [field: SerializeField] public float TimeToJumpApex { get; private set; } = 0.5f;
     [field: SerializeField] public float RunMaxSpeed { get; private set; } = 12f;
     [field: SerializeField] public float RunAcceleration { get; private set; } = 90f;
     [field: SerializeField] public float Friction { get; private set; } = 30f;
 
-    [Header("Variable Gravity")]
-    [field: SerializeField] public float GravityScaling { get; private set; } = 2.5f;
-    [field: SerializeField] public float FallClamp { get; private set; } = -30f;
-    // Risk of Rain style: bay lên chậm/floaty, rơi xuống nhanh gọn
-    [field: SerializeField] public float RiseGravityMultiplier { get; private set; } = 0.55f;
-    [field: SerializeField] public float FallGravityMultiplier { get; private set; } = 1.3f;
+    [Header("Variable Gravity — RoR2: rise floaty, fall nhanh gọn")]
+    [field: SerializeField] public float GravityScaling { get; private set; } = 1f;
+    [field: SerializeField] public float FallClamp { get; private set; } = -20f;
+    [field: SerializeField] public float RiseGravityMultiplier { get; private set; } = 1f;
+    [field: SerializeField] public float FallGravityMultiplier { get; private set; } = 1.8f;
 
     [Header("Coyote & Jump Buffer")]
     [field: SerializeField] public float CoyoteTime { get; private set; } = 0.15f;
@@ -33,6 +32,10 @@ public class PlayerController : CharacterActor,
     [Header("Double Jump")]
     [field: SerializeField] public int MaxJumps { get; private set; } = 2;
     [field: SerializeField] public float DoubleJumpVelocityMultiplier { get; private set; } = 0.85f;
+
+    [Header("Combat Feel")]
+    [Tooltip("Vận tốc nâng tối thiểu khi đòn đánh trúng mục tiêu trên không — giữ độ cao tấn công")]
+    [field: SerializeField] public float HitLiftVelocity { get; private set; } = 3f;
 
     [Header("Dash Settings")]
     [field: SerializeField] public float DashForce { get; private set; } = 35f;
@@ -625,10 +628,20 @@ public class PlayerController : CharacterActor,
 
         if (category == StateCategory.Combat)
         {
-            ForceSwitchState(States.Grounded());
-            if (CurrentState is PlayerGroundedState gState)
+            // Dash cancel từ combat: trên không → AirDash, dưới đất → Grounded + Dash
+            if (!_charController.isGrounded)
             {
-                gState.SetChildState(States.Dash());
+                var airState = States.Airborne();
+                ForceSwitchState(airState);
+                airState.SetChildState(States.AirDash());
+            }
+            else
+            {
+                ForceSwitchState(States.Grounded());
+                if (CurrentState is PlayerGroundedState gState)
+                {
+                    gState.SetChildState(States.Dash());
+                }
             }
             return;
         }
@@ -861,15 +874,25 @@ public class PlayerController : CharacterActor,
         if (best != null)
         {
             Vector3 providerVelocity = best.GetVelocityModifier();
-            // Providers chủ yếu điều khiển horizontal. Step window (IStepAuthorityProvider)
-            // có Y riêng — khi đang phát sinh step thì Y là authoritative (gravity không
-            // cộng, cho phép lướt lên/xuống); ngoài step window Y=0 → gravity bình thường.
-            // Provider khác (parry jump, lunge...) vẫn cộng dồn Y như cũ.
-            bool stepOwnsY = best is IStepAuthorityProvider &&
-                             Mathf.Abs(providerVelocity.y) > 0.001f;
-            float yMotion = stepOwnsY
-                ? providerVelocity.y
-                : providerVelocity.y + _jumpVelocity;
+            // Step window (IStepAuthorityProvider) là scripted dash — khi đang
+            // phát sinh displacement thì BỎ QUA gravity hoàn toàn trên trục Y.
+            // Trên đất vẫn cộng lực ép -2 để CharacterController giữ grounded;
+            // trên không đồng bộ _jumpVelocity theo step để hết window không
+            // bị "rơi đột ngột". Provider khác (parry jump, lunge...) cộng dồn
+            // Y như cũ.
+            bool stepActive = best is IStepAuthorityProvider &&
+                              providerVelocity.sqrMagnitude > 0.0001f;
+            float yMotion;
+            if (stepActive)
+            {
+                yMotion = providerVelocity.y + (_charController.isGrounded ? -2f : 0f);
+                if (!_charController.isGrounded)
+                    _jumpVelocity = providerVelocity.y;
+            }
+            else
+            {
+                yMotion = providerVelocity.y + _jumpVelocity;
+            }
             Vector3 providerMotion = new Vector3(providerVelocity.x, yMotion, providerVelocity.z);
             _charController.Move(providerMotion * Time.deltaTime);
             return;

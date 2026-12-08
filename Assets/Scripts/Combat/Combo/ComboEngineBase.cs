@@ -340,7 +340,10 @@ public abstract class ComboEngineBase
 
         // targetDistance là delta local-space ghi từ RootT curves (x=ngang, z=tiến).
         // Transform sang world theo aimDirection: z âm = bước lùi, x = strafe — giữ nguyên vector.
-        Vector3 worldDelta = Quaternion.LookRotation(aimDirection) * window.targetDistance;
+        // Clamp Y tránh LookRotation suy biến khi crosshair gần thẳng đứng.
+        Vector3 lookDir = aimDirection;
+        lookDir.y = Mathf.Clamp(lookDir.y, -0.999f, 0.999f);
+        Vector3 worldDelta = Quaternion.LookRotation(lookDir) * window.targetDistance;
         float desiredDistanceThisFrame = worldDelta.magnitude * easedDelta;
         Vector3 stepDirection = worldDelta.sqrMagnitude > 0.0001f
             ? worldDelta.normalized
@@ -427,12 +430,19 @@ public abstract class ComboEngineBase
             SpawnHitVfx(col, window, center);
         }
 
-        if (hasHitNewTarget && !_hitStopTriggeredWindows.Contains(window))
+        if (hasHitNewTarget)
         {
-            _hitStopTriggeredWindows.Add(window);
-            TriggerHitStopAndShake();
+            OnLandedHit();
+            if (!_hitStopTriggeredWindows.Contains(window))
+            {
+                _hitStopTriggeredWindows.Add(window);
+                TriggerHitStopAndShake();
+            }
         }
     }
+
+    /// <summary>Gọi 1 lần mỗi frame khi hitbox trúng mục tiêu mới (chưa trong cooldown).</summary>
+    protected virtual void OnLandedHit() { }
 
     private void SpawnHitVfx(Collider col, ActionWindow window, Vector3 center)
     {

@@ -1,0 +1,179 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Player State Machine" id="player-sm">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="850" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- ===================== GROUNDED ===================== -->
+        <mxCell id="grounded" value="GROUNDED&#10;Category: Locomotion" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=top;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="60" y="120" width="220" height="380" as="geometry" />
+        </mxCell>
+        <mxCell id="idle" value="Idle" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;" vertex="1" parent="grounded">
+          <mxGeometry x="20" y="50" width="180" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="run" value="Run" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;" vertex="1" parent="grounded">
+          <mxGeometry x="20" y="110" width="180" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="land" value="Land (impact ≥ 4, airTime ≥ 0.2s)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;" vertex="1" parent="grounded">
+          <mxGeometry x="20" y="170" width="180" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="dash" value="Dash" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;" vertex="1" parent="grounded">
+          <mxGeometry x="20" y="240" width="180" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="gnote" value="Enter: JumpVelocity=-2, ResetJumps&#10;Exit→Air: IsAirborneStable (≥6f) &amp;&amp; v&lt;-0.1" style="text;html=1;align=left;verticalAlign=top;fontSize=10;fontColor=#555555;" vertex="1" parent="grounded">
+          <mxGeometry x="10" y="300" width="200" height="70" as="geometry" />
+        </mxCell>
+
+        <!-- ===================== AIRBORNE ===================== -->
+        <mxCell id="airborne" value="AIRBORNE&#10;Category: Locomotion" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;verticalAlign=top;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="60" y="560" width="240" height="280" as="geometry" />
+        </mxCell>
+        <mxCell id="jump" value="Jump (takeoff / double jump)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;" vertex="1" parent="airborne">
+          <mxGeometry x="20" y="50" width="200" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="fall" value="Fall (no input, đang rơi)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;" vertex="1" parent="airborne">
+          <mxGeometry x="20" y="110" width="200" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="airdir" value="AirFront / AirBack / AirSide&#10;(rơi + có input hướng)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;" vertex="1" parent="airborne">
+          <mxGeometry x="20" y="170" width="200" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="airrise" value="AirRise" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;" vertex="1" parent="airborne">
+          <mxGeometry x="20" y="240" width="200" height="35" as="geometry" />
+        </mxCell>
+        <mxCell id="airdash" value="AirDash" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;" vertex="1" parent="airborne">
+          <mxGeometry x="20" y="190" width="90" height="35" as="geometry" />
+        </mxCell>
+        <mxCell id="anote" value="Exit→Ground: isGrounded&amp;|v|&lt;2 ||&#10;IsGroundedStable || (raw &amp;&amp; |v|&lt;1)&#10;gravity: rise×0.55 / fall×1.3, clamp -30" style="text;html=1;align=left;verticalAlign=top;fontSize=10;fontColor=#555555;" vertex="1" parent="airborne">
+          <mxGeometry x="10" y="290" width="220" height="70" as="geometry" />
+        </mxCell>
+
+        <!-- ===================== ATTACK (COMBAT) ===================== -->
+        <mxCell id="attack" value="ATTACK — PlayerAttackState&#10;Category: COMBAT (sticky)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;verticalAlign=top;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="430" y="200" width="300" height="300" as="geometry" />
+        </mxCell>
+        <mxCell id="aenter" value="Enter: attackLock, vel×0.3, StartPendingCombo,&#10;shake + hitstop" style="text;html=1;align=left;verticalAlign=top;fontSize=10;fontColor=#555555;" vertex="1" parent="attack">
+          <mxGeometry x="14" y="46" width="270" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="acombo" value="ComboEngineBase.UpdateWindows()&#10;· Step → step velocity theo camera.forward (Y giữ)&#10;· smoothstep easing, spherecast chặn tường&#10;· HitBox / Telegraph / Cancel windows" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;" vertex="1" parent="attack">
+          <mxGeometry x="14" y="105" width="272" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="arule" value="COMBAT STICKY — locomotion KHÔNG ngắt combat.&#10;Không còn intent-based airborne unlock.&#10;Thoát sớm CHỈ bởi input rõ ràng:" style="text;html=1;align=left;verticalAlign=top;fontSize=11;fontStyle=1;fontColor=#b85450;" vertex="1" parent="attack">
+          <mxGeometry x="14" y="210" width="272" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="acancel" value="TryJump → Airborne (jump cancel)&#10;Parry / Hit / Dead / DashCancel (requests)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="attack">
+          <mxGeometry x="14" y="265" width="272" height="55" as="geometry" />
+        </mxCell>
+
+        <!-- ===================== OVERRIDE ===================== -->
+        <mxCell id="override" value="OVERRIDE — Category: Override" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;verticalAlign=top;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="830" y="80" width="240" height="330" as="geometry" />
+        </mxCell>
+        <mxCell id="hit" value="Hit" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;" vertex="1" parent="override">
+          <mxGeometry x="20" y="50" width="200" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="dead" value="Dead" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;" vertex="1" parent="override">
+          <mxGeometry x="20" y="110" width="200" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="parry" value="Parry → ParryMovement" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;" vertex="1" parent="override">
+          <mxGeometry x="20" y="170" width="200" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="onote" value="Chặn bởi: Dash, ParryMovement,&#10;AirDash đang active;&#10;ParryState chỉ block khi&#10;window còn mở" style="text;html=1;align=left;verticalAlign=top;fontSize=10;fontColor=#555555;" vertex="1" parent="override">
+          <mxGeometry x="10" y="240" width="220" height="80" as="geometry" />
+        </mxCell>
+
+        <!-- ===================== EDGES ===================== -->
+        <!-- Grounded -> Airborne -->
+        <mxCell id="e_g2a" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="grounded" target="airborne">
+          <mxGeometry relative="1" as="geometry" />
+          <mxCell value="IsAirborneStable &amp;&amp; JumpVel &lt; -0.1" style="edgeLabel;html=1;fontSize=10;" vertex="1" connectable="0" parent="e_g2a">
+            <mxGeometry x="-0.1" relative="1" as="geometry">
+              <mxPoint as="offset" />
+            </mxGeometry>
+          </mxCell>
+        </mxCell>
+
+        <!-- Airborne -> Grounded -->
+        <mxCell id="e_a2g" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.5;exitY=0;" edge="1" parent="1" source="airborne" target="grounded">
+          <mxGeometry relative="1" as="geometry" />
+          <mxCell value="land: isGrounded&amp;|v|&lt;2 || IsGroundedStable || (raw&amp;|v|&lt;1)&#10;→ Land nếu CameFromAir &amp;&amp; airTime≥0.2s &amp;&amp; fallSpeed≥4" style="edgeLabel;html=1;fontSize=10;align=left;" vertex="1" connectable="0" parent="e_a2g">
+            <mxGeometry x="-0.2" relative="1" as="geometry">
+              <mxPoint as="offset" />
+            </mxGeometry>
+          </mxCell>
+        </mxCell>
+
+        <!-- Locomotion -> Attack -->
+        <mxCell id="e_l2atk" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=1;exitY=0.5;" edge="1" parent="1" source="grounded" target="attack">
+          <mxGeometry relative="1" as="geometry" />
+          <mxCell value="attack input (Normal/Skill/Burst)&#10;&amp;&amp; Category==Locomotion" style="edgeLabel;html=1;fontSize=10;" vertex="1" connectable="0" parent="e_l2atk">
+            <mxGeometry x="0.2" relative="1" as="geometry">
+              <mxPoint as="offset" />
+            </mxGeometry>
+          </mxCell>
+        </mxCell>
+        <mxCell id="e_a2atk" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=1;exitY=0.6;" edge="1" parent="1" source="airborne" target="attack">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Attack -> Grounded / Airborne (IsFinished → ResolveGroundState) -->
+        <mxCell id="e_atk2g" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0;exitY=0.3;" edge="1" parent="1" source="attack" target="grounded">
+          <mxGeometry relative="1" as="geometry" />
+          <mxCell value="IsFinished → ResolveGroundState()" style="edgeLabel;html=1;fontSize=10;" vertex="1" connectable="0" parent="e_atk2g">
+            <mxGeometry x="-0.1" relative="1" as="geometry">
+              <mxPoint as="offset" />
+            </mxGeometry>
+          </mxCell>
+        </mxCell>
+        <mxCell id="e_atk2a" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0;exitY=0.7;" edge="1" parent="1" source="attack" target="airborne">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Attack -> Airborne (jump cancel) -->
+        <mxCell id="e_atk2a_jump" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;dashed=1;strokeColor=#d79b00;exitX=0.5;exitY=1;" edge="1" parent="1" source="attack" target="airborne">
+          <mxGeometry relative="1" as="geometry" />
+          <mxCell value="TryJump (jump cancel)" style="edgeLabel;html=1;fontSize=10;fontColor=#b06000;" vertex="1" connectable="0" parent="e_atk2a_jump">
+            <mxGeometry x="0.3" relative="1" as="geometry">
+              <mxPoint as="offset" />
+            </mxGeometry>
+          </mxCell>
+        </mxCell>
+
+        <!-- Any -> Override -->
+        <mxCell id="e_any2hit" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=1;exitY=0.2;" edge="1" parent="1" source="attack" target="override">
+          <mxGeometry relative="1" as="geometry" />
+          <mxCell value="TakeDMG → Hit&#10;HP=0 → Dead&#10;Parry input → Parry" style="edgeLabel;html=1;fontSize=10;align=left;" vertex="1" connectable="0" parent="e_any2hit">
+            <mxGeometry x="0.4" relative="1" as="geometry">
+              <mxPoint as="offset" />
+            </mxGeometry>
+          </mxCell>
+        </mxCell>
+        <mxCell id="e_any2hit2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;dashed=1;exitX=0.8;exitY=0;" edge="1" parent="1" source="airborne" target="override">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_any2hit3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;dashed=1;exitX=0.8;exitY=1;" edge="1" parent="1" source="grounded" target="override">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Override -> back -->
+        <mxCell id="e_ov2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;dashed=1;exitX=0;exitY=0.5;" edge="1" parent="1" source="override" target="attack">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="640" y="245" />
+            </Array>
+          </mxGeometry>
+          <mxCell value="state end → ResolveGroundState" style="edgeLabel;html=1;fontSize=10;" vertex="1" connectable="0" parent="e_ov2">
+            <mxGeometry x="-0.1" relative="1" as="geometry">
+              <mxPoint as="offset" />
+            </mxGeometry>
+          </mxCell>
+        </mxCell>
+
+        <!-- Legend -->
+        <mxCell id="legend" value="LEGEND&#10;■ xanh dương = Grounded&#10;■ xanh lá = Airborne&#10;■ đỏ = Combat (sticky)&#10;■ tím = Override&#10;── solid = điều kiện tự động&#10;╌╌ dashed = input/request rõ ràng" style="text;html=1;align=left;verticalAlign=top;fontSize=11;spacing=4;" vertex="1" parent="1">
+          <mxGeometry x="430" y="560" width="240" height="140" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -13,6 +13,7 @@ public class PlayerJumpState : PlayerBaseState
     private static readonly int ANIM_TAKEOFF_DOUBLE = Animator.StringToHash("Jmp_Base_B_Start");
 
     private float _timer;
+    private bool _wasJumpHeld = true;
 
     public override StateCategory Category => StateCategory.Locomotion;
 
@@ -38,6 +39,7 @@ public class PlayerJumpState : PlayerBaseState
         _ctx.JumpBufferCounter = 0f;
         _ctx.CoyoteCounter = 0f;
         _timer = 0f;
+        _wasJumpHeld = _ctx._playerInputs != null && _ctx._playerInputs.JumpHeld;
 
         // Nuốt command để cùng 1 lần nhấn không trigger nhảy kép ngay lập tức
         _ctx._playerInputs?.ConsumeCommand(BufferedAction.Jump);
@@ -48,9 +50,12 @@ public class PlayerJumpState : PlayerBaseState
     {
         _timer += _ctx.PlayerDeltaTime;
 
-        // Variable jump height
-        if (!_ctx._playerInputs.JumpHeld && _ctx.JumpVelocity > 0f)
+        // Variable jump height — cắt ĐÚNG 1 LẦN tại frame thả nút
+        // (trước đây nhân mỗi frame → thả nút là vận tốc về ~0 ngay)
+        bool jumpHeld = _ctx._playerInputs != null && _ctx._playerInputs.JumpHeld;
+        if (_wasJumpHeld && !jumpHeld && _ctx.JumpVelocity > 0f)
             _ctx.JumpVelocity *= JUMP_RELEASE_MULTIPLIER;
+        _wasJumpHeld = jumpHeld;
 
         if (_ctx.JumpVelocity <= 0f)
         {
