@@ -43,8 +43,8 @@ ParticleSystem:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1207107867412537438}
   serializedVersion: 8
-  lengthInSec: 0.3
-  simulationSpeed: 1
+  lengthInSec: 0.1
+  simulationSpeed: 3
   stopAction: 3
   cullingMode: 0
   ringBufferMode: 0

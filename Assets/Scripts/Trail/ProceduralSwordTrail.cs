@@ -35,6 +35,16 @@ namespace Demo1.VFX
             /// <summary>Cubic Bézier/Hermite: tangent suy từ vận tốc thật của kiếm tại 2 đầu đoạn.</summary>
             CubicBezierVelocity = 1
         }
+
+        /// <summary>Không gian tọa độ dùng để ghi sample và dựng mesh trail.</summary>
+        public enum TrailSpace
+        {
+            /// <summary>World space: sample ghi toạ độ thế giới, mesh đứng ở gốc world (mặc định như cũ).</summary>
+            World = 0,
+            /// <summary>Local space: sample ghi toạ độ theo transform cha của object chứa trail —
+            /// lịch sử trail bám theo chuyển động của cha thay vì đứng yên trong world.</summary>
+            Local = 1
+        }
         
         /// <summary>Sample một vị trí trên vũ khí tại thời điểm cụ thể.</summary>
         struct Sample
@@ -88,7 +98,20 @@ namespace Demo1.VFX
         
         [Range(2, 16), Tooltip("Số vertex ngang bề rộng trail (2 = chỉ 2 cạnh).")]
         public int linesAcrossTrail = 2;
-        
+
+        [Tooltip("World: trail ghi theo toạ độ thế giới, mesh ở gốc world. Local: trail ghi theo toạ độ của transform cha của object chứa trail — lịch sử trail bám theo chuyển động của cha. Đổi mode giữa chừng sẽ xoá trail hiện tại.")]
+        public TrailSpace spaceMode = TrailSpace.World;
+
+        [Header("Fan Pivot")]
+        [Tooltip("Bật chế độ quạt: mũi kiếm luôn cách tâm tối thiểu minFanDiameter/2, trail giữ hình cánh quạt quanh tâm thay vì bẹp khi animation không vươn đủ xa.")]
+        public bool useFanPivot = false;
+
+        [Tooltip("Tâm hình quạt. Để trống = dùng transform gốc của hierarchy (thường là Player).")]
+        public Transform fanPivot;
+
+        [Min(0f), Tooltip("Đường kính tối thiểu của vòng quạt tính từ tâm: mũi kiếm luôn cách tâm ít nhất giá trị này / 2.")]
+        public float minFanDiameter = 4f;
+
         [Header("Smoothing & Curvature")]
         [Tooltip("Bật làm mượt đường cong khi FPS thấp hoặc di chuyển nhanh.")]
         public bool enableSmoothing = true;
@@ -166,6 +189,9 @@ namespace Demo1.VFX
         
         // Mesh object
         private LayerRuntime _layer;
+
+        // Mode không gian mesh/sample hiện đang áp dụng (đổi spaceMode giữa chừng → đồng bộ lại)
+        private TrailSpace _appliedSpaceMode = TrailSpace.World;
         
         // Sampling state
         private Vector3 _lastBasePos;
@@ -254,6 +280,8 @@ namespace Demo1.VFX
         
         void LateUpdate()
         {
+            SyncSpaceMode();
+
             float now = Now();
             
             // State machine
@@ -383,9 +411,57 @@ namespace Demo1.VFX
         #endregion
         
         #region Sampling
-        
+
+        /// <summary>Transform tham chiếu cho Local space (cha của object chứa trail); null = world space.</summary>
+        private Transform SpaceReference =>
+            spaceMode == TrailSpace.Local ? transform.parent : null;
+
+        private Vector3 ToTrailSpace(Vector3 worldPos)
+        {
+            Transform reference = SpaceReference;
+            return reference != null ? reference.InverseTransformPoint(worldPos) : worldPos;
+        }
+
+        /// <summary>Tâm hình quạt: fanPivot nếu được gán, không thì gốc của hierarchy (thường là Player).</summary>
+        private Transform FanPivotTransform => fanPivot != null ? fanPivot : transform.root;
+
+        /// <summary>
+        /// Ép một điểm world ra xa tâm tối thiểu minFanDiameter/2 theo hướng hiện tại từ tâm
+        /// (chỉ kéo dài theo tia tâm→điểm, không đổi hướng). Điểm trùng tâm thì dùng fallbackDir làm hướng đẩy.
+        /// </summary>
+        private Vector3 EnforceMinFanRadius(Vector3 worldPos, Vector3 fallbackDir)
+        {
+            Vector3 pivotPos = FanPivotTransform.position;
+            float minRadius = minFanDiameter * 0.5f;
+            if (minRadius <= 0f) return worldPos;
+
+            Vector3 offset = worldPos - pivotPos;
+            float dist = offset.magnitude;
+            if (dist >= minRadius) return worldPos;
+
+            Vector3 dir = dist > 0.0001f ? offset / dist : fallbackDir;
+            if (dir.sqrMagnitude < 0.000001f) dir = Vector3.forward;
+            dir.Normalize();
+            return pivotPos + dir * minRadius;
+        }
+
+        /// <summary>
+        /// Đồng bộ khi spaceMode thay đổi giữa chừng: history cũ thuộc không gian khác nên xoá hết,
+        /// đồng thời parent lại mesh object theo mode mới.
+        /// </summary>
+        private void SyncSpaceMode()
+        {
+            if (spaceMode == _appliedSpaceMode) return;
+            _appliedSpaceMode = spaceMode;
+            ClearTrail();
+            if (_layer != null && _layer.meshFilter != null)
+                ApplyMeshParent(_layer.meshFilter.transform);
+        }
+
         void RecordCurrentSample(float now)
         {
+            SyncSpaceMode();
+
             if (basePoint == null || tipPoint == null) return;
             
             Vector3 currentBase = basePoint.position;
@@ -404,7 +480,18 @@ namespace Demo1.VFX
             _filteredBasePos = currentBase;
             _filteredTipPos = currentTip;
             _hasFilteredSample = true;
-            
+
+            // Quạt tối thiểu: đẩy mũi kiếm ra khỏi tầm bẹp ngay trong world space, trước khi đổi không gian —
+            // sample lưu xuống luôn nằm trên vòng bán kính tối thiểu quanh tâm, nội suy giữa các sample không bẹp được.
+            if (useFanPivot)
+                currentTip = EnforceMinFanRadius(currentTip, currentTip - currentBase);
+
+            // Đổi sang không gian trail (Local = theo cha của object chứa trail) TRƯỚC khi đo khoảng cách/vận tốc,
+            // để sample lưu xuống, min-distance và velocity đều nhất quán trong cùng một không gian.
+            // (_lastBasePos/_lastTipPos từ đây cũng lưu toạ độ trail-space.)
+            currentBase = ToTrailSpace(currentBase);
+            currentTip = ToTrailSpace(currentTip);
+
             // Kiểm tra sample interval
             if (sampleInterval > 0f && _hasLastSample && (now - _lastSampleTime) < sampleInterval)
                 return;
@@ -670,10 +757,12 @@ namespace Demo1.VFX
                     Vector3 center = Vector3.Lerp(s.basePos, s.tipPos, 0.5f);
                     pos = Vector3.Lerp(center, pos, widthFactor);
                     
-                    // Đổi world -> local của mesh object. Mesh object nằm ở gốc world
-                    // (identity) nên bước này không đổi toạ độ, nhưng vẫn an toàn nếu
-                    // object bị parent lại hoặc bị dịch chuyển.
-                    _vertices.Add(meshTransform.InverseTransformPoint(pos));
+                    // World: sample là toạ độ world, đổi về local của mesh (identity ở gốc world) cho an toàn.
+                    // Local: sample ĐÃ là toạ độ theo cha và mesh cũng identity-local dưới cha đó — dùng thẳng,
+                    // đổi thêm lần nữa bằng InverseTransformPoint sẽ bị tính trùng không gian.
+                    _vertices.Add(spaceMode == TrailSpace.Local
+                        ? pos
+                        : meshTransform.InverseTransformPoint(pos));
                     _uvs.Add(new Vector2(uvX, v));
                     _colors.Add(gradColor);
                 }
@@ -729,20 +818,32 @@ namespace Demo1.VFX
         #endregion
         
         #region Mesh Object Setup
-        
+
+        /// <summary>
+        /// Parent mesh theo spaceMode: World = gốc world identity (vertex world, không bám animation vũ khí);
+        /// Local = cha của object chứa trail với identity local (vertex đã ở không gian của cha,
+        /// nên mesh bám theo chuyển động của cha khi render).
+        /// </summary>
+        private void ApplyMeshParent(Transform meshTransform)
+        {
+            Transform parent = spaceMode == TrailSpace.Local ? transform.parent : null;
+            meshTransform.SetParent(parent, false);
+            meshTransform.localPosition = Vector3.zero;
+            meshTransform.localRotation = Quaternion.identity;
+            meshTransform.localScale = Vector3.one;
+        }
+
         void SetupMeshObject()
         {
             string goName = name + "_TrailMesh";
-            
-            // Tìm hoặc tạo GameObject cho mesh
+
+            // Tìm hoặc tạo GameObject cho mesh (Local mode: mesh nằm dưới cha, không phải dưới object chứa trail)
             Transform existing = transform.Find(goName);
+            if (existing == null && spaceMode == TrailSpace.Local && transform.parent != null)
+                existing = transform.parent.Find(goName);
             if (existing != null)
             {
-                // Mesh trail luôn ở world space: tách khỏi kiếm/tay để animation vũ khí
-                // không nhân thêm transform (xoay/scale) lên vertex đã là world-space.
-                existing.SetParent(null, false);
-                existing.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
-                existing.localScale = Vector3.one;
+                ApplyMeshParent(existing);
 
                 MeshFilter existingFilter = existing.GetComponent<MeshFilter>();
                 MeshRenderer existingRenderer = existing.GetComponent<MeshRenderer>();
@@ -764,6 +865,8 @@ namespace Demo1.VFX
                     }
 
                     if (_layer.mpb == null) _layer.mpb = new MaterialPropertyBlock();
+
+                    _appliedSpaceMode = spaceMode;
                     return;
                 }
 
@@ -772,12 +875,9 @@ namespace Demo1.VFX
             
             // Tạo mới
             var go = new GameObject(goName);
-            // Root world space (không parent vào kiếm/tay): vertex được ghi bằng toạ độ
-            // world, nếu parent vào bone thì mesh sẽ bị xoay/scale thêm lần nữa và
-            // trail "bám" theo animation vũ khí thay vì đứng yên trong không gian.
-            go.transform.SetParent(null, false);
-            go.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
-            go.transform.localScale = Vector3.one;
+            // Parent theo spaceMode (xem ApplyMeshParent): World = gốc world để vertex world
+            // đứng yên trong không gian; Local = dưới cha của trail để vertex local bám theo cha.
+            ApplyMeshParent(go.transform);
             go.layer = gameObject.layer;
             go.hideFlags = HideFlags.HideInHierarchy;
             
@@ -796,8 +896,10 @@ namespace Demo1.VFX
             _layer.meshRenderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
             _layer.meshRenderer.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
             _layer.meshRenderer.enabled = false;
-            
+
             _layer.mpb = new MaterialPropertyBlock();
+
+            _appliedSpaceMode = spaceMode;
         }
         
         void CleanupMeshObject()

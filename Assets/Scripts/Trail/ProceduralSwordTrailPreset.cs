@@ -20,7 +20,13 @@ namespace Demo1.VFX
         public float minSampleDistance = 0.015f;
         public float sampleInterval = 0f;
         [Range(2, 16)] public int linesAcrossTrail = 2;
-        
+        public ProceduralSwordTrail.TrailSpace spaceMode = ProceduralSwordTrail.TrailSpace.World;
+
+        [Header("Fan Pivot")]
+        public bool useFanPivot = false;
+        public Transform fanPivot;
+        public float minFanDiameter = 4f;
+
         [Header("Smoothing")]
         public bool enableSmoothing = true;
         public ProceduralSwordTrail.SmoothingMode smoothingMode = ProceduralSwordTrail.SmoothingMode.CatmullRom;
@@ -59,7 +65,11 @@ namespace Demo1.VFX
             trail.minSampleDistance = minSampleDistance;
             trail.sampleInterval = sampleInterval;
             trail.linesAcrossTrail = linesAcrossTrail;
-            
+            trail.spaceMode = spaceMode;
+            trail.useFanPivot = useFanPivot;
+            trail.fanPivot = fanPivot;
+            trail.minFanDiameter = minFanDiameter;
+
             trail.enableSmoothing = enableSmoothing;
             trail.smoothingMode = smoothingMode;
             trail.bezierTension = bezierTension;
@@ -90,7 +100,11 @@ namespace Demo1.VFX
             minSampleDistance = trail.minSampleDistance;
             sampleInterval = trail.sampleInterval;
             linesAcrossTrail = trail.linesAcrossTrail;
-            
+            spaceMode = trail.spaceMode;
+            useFanPivot = trail.useFanPivot;
+            fanPivot = trail.fanPivot;
+            minFanDiameter = trail.minFanDiameter;
+
             enableSmoothing = trail.enableSmoothing;
             smoothingMode = trail.smoothingMode;
             bezierTension = trail.bezierTension;

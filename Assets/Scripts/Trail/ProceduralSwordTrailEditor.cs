@@ -58,7 +58,17 @@ namespace Demo1.VFX.EditorTools
             Section("Weapon Anchors");
             P("basePoint");
             P("tipPoint");
-            
+
+            // ---------------- Generation Space
+            Section("Generation Space");
+            P("spaceMode");
+            P("useFanPivot");
+            using (new EditorGUI.DisabledScope(!trail.useFanPivot))
+            {
+                P("fanPivot");
+                P("minFanDiameter");
+            }
+
             // ---------------- Trail Settings
             Section("Trail Settings");
             P("trailMaterial");

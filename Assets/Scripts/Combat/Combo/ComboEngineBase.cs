@@ -45,6 +45,16 @@ public abstract class ComboEngineBase
     private int _currentAnimationHash = 0;
     private readonly Dictionary<Collider, float> _lastHitTimes = new Dictionary<Collider, float>();
     private const float RE_HIT_COOLDOWN = 0.15f; // 0.15s mới được đánh trúng lại cùng 1 mục tiêu
+
+    // 🔥 BLADE TRACKING — delta midpoint của lưỡi kiếm mỗi frame, dùng để dựng mặt cắt khi xoay hit VFX
+    // (_prevSwordPosition thực chất là midpoint của đoạn lưỡi ở frame trước)
+    private Vector3 _prevSwordPosition;
+    private Vector3 _swordMoveDelta;
+    private bool _hasPrevSwordPosition;
+    private Demo1.VFX.ProceduralSwordTrail _bladeTrail;
+    private bool _bladeTrailSearched;
+    private Transform _swordFallbackNode;
+    private bool _swordFallbackSearched;
     protected ComboEngineBase(ICombatActor actor, Animator animator)
     {
         if (actor == null)
@@ -92,6 +102,10 @@ public abstract class ComboEngineBase
         _lastNormalizedTime = -1f;
         // 🔥 SỬA DÒNG NÀY:
         _lastHitTimes.Clear();
+
+        // Đòn mới: delta kiếm của đòn cũ không còn ý nghĩa → frame đầu coi như chưa có mẫu
+        _hasPrevSwordPosition = false;
+        _swordMoveDelta = Vector3.zero;
 
         _hitStopTriggeredWindows.Clear();
         _majorVfxTriggeredWindows.Clear();
@@ -169,6 +183,7 @@ public abstract class ComboEngineBase
             ResetFlags();
             CurrentStepDisplacement = Vector3.zero;
             CurrentStepVelocity = Vector3.zero;
+            _hasPrevSwordPosition = false; // pose kiếm thay đổi khi ra/vào state — mẫu cũ không còn đúng
             _lastNormalizedTime = -1f;
             return;
         }
@@ -187,7 +202,12 @@ public abstract class ComboEngineBase
             _majorVfxTriggeredWindows.Clear();
 
             Debug.Log($"[ComboEngine] Session observed #{_currentSessionId}, nTime={currentNTime:F2}");
+
+            _hasPrevSwordPosition = false;
         }
+
+        // 🔥 TRACKING KIẾM — delta frame này dùng để xoay hit VFX khớp hướng chém khi trúng đòn
+        SampleSwordMovement();
 
         if (_lastNormalizedTime < 0f) _lastNormalizedTime = currentNTime;
         if (currentNTime < _lastNormalizedTime) _lastNormalizedTime = currentNTime;
@@ -445,6 +465,109 @@ public abstract class ComboEngineBase
     /// <summary>Gọi 1 lần mỗi frame khi hitbox trúng mục tiêu mới (chưa trong cooldown).</summary>
     protected virtual void OnLandedHit() { }
 
+    /// <summary>
+    /// Lấy 2 điểm A/B trên lưỡi kiếm: ưu tiên basePoint/tipPoint của ProceduralSwordTrail trên rig
+    /// (đầu lưỡi thật), sau đó SwordTransform (trục lưỡi = forward của node, vd. node Tip của địch),
+    /// cuối cùng node tên "sword" trong rig (trục lưỡi = up). Chỉ hướng của đoạn AB được dùng.
+    /// </summary>
+    protected virtual bool TryGetBladePoints(out Vector3 basePoint, out Vector3 tipPoint)
+    {
+        basePoint = Vector3.zero;
+        tipPoint = Vector3.zero;
+
+        if (!_bladeTrailSearched)
+        {
+            _bladeTrailSearched = true;
+            _bladeTrail = Actor.GameObject.GetComponentInChildren<Demo1.VFX.ProceduralSwordTrail>(true);
+        }
+        if (_bladeTrail != null && _bladeTrail.basePoint != null && _bladeTrail.tipPoint != null)
+        {
+            basePoint = _bladeTrail.basePoint.position;
+            tipPoint = _bladeTrail.tipPoint.position;
+            return true;
+        }
+
+        Transform sword = GetSwordTransform();
+        if (sword != null)
+        {
+            basePoint = sword.position;
+            tipPoint = sword.position + sword.forward;
+            return true;
+        }
+
+        if (!_swordFallbackSearched)
+        {
+            _swordFallbackSearched = true;
+            foreach (Transform tr in Actor.GameObject.GetComponentsInChildren<Transform>(true))
+            {
+                if (string.Equals(tr.name, "sword", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    _swordFallbackNode = tr;
+                    break;
+                }
+            }
+        }
+        if (_swordFallbackNode != null)
+        {
+            basePoint = _swordFallbackNode.position;
+            tipPoint = basePoint + _swordFallbackNode.up;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Ghi lại delta midpoint lưỡi kiếm trong frame hiện tại để dựng mặt cắt khi trúng đòn.</summary>
+    private void SampleSwordMovement()
+    {
+        if (!TryGetBladePoints(out Vector3 basePoint, out Vector3 tipPoint))
+        {
+            _hasPrevSwordPosition = false;
+            _swordMoveDelta = Vector3.zero;
+            return;
+        }
+
+        Vector3 mid = (basePoint + tipPoint) * 0.5f;
+        _swordMoveDelta = _hasPrevSwordPosition ? mid - _prevSwordPosition : Vector3.zero;
+        _prevSwordPosition = mid;
+        _hasPrevSwordPosition = true;
+    }
+
+    /// <summary>
+    /// Dựng rotation cho hit VFX theo mặt cắt của kiếm: A/B là 2 điểm trên lưỡi,
+    /// điểm còn lại C = A + delta (điểm lưỡi lệch theo chuyển động). Mặt phẳng (A, B, C) là mặt cắt —
+    /// VFX đặt trùng mặt này: X = hướng lưỡi AB, Z = hướng chém trong mặt phẳng (delta chiếu lên mặt,
+    /// bỏ thành phần dọc lưỡi), Y = pháp tuyến (B-A) × (C-A) đảo dấu. Spark phát dọc +Z nên tia lửa
+    /// phụt tiếp theo đường chém thay vì vuông góc với mặt cắt.
+    /// Trả false khi suy biến (không có lưỡi / không có delta / đâm thẳng song song lưỡi).
+    /// </summary>
+    private bool TryBuildCuttingPlaneRotation(out Quaternion rotation)
+    {
+        rotation = Quaternion.identity;
+
+        if (_swordMoveDelta.sqrMagnitude < 0.000001f) return false;
+        if (!TryGetBladePoints(out Vector3 pointA, out Vector3 pointB)) return false;
+
+        Vector3 bladeDir = pointB - pointA;
+        if (bladeDir.sqrMagnitude < 0.000001f) return false;
+        bladeDir.Normalize();
+
+        Vector3 motionDir = _swordMoveDelta.normalized;
+        if (Mathf.Abs(Vector3.Dot(bladeDir, motionDir)) > 0.95f) return false;
+
+        Vector3 xAxis = bladeDir;
+
+        // +Z = hướng chém nằm trong mặt cắt: delta bỏ đi thành phần dọc lưỡi rồi chuẩn hoá
+        Vector3 zAxis = motionDir - xAxis * Vector3.Dot(motionDir, xAxis);
+        if (zAxis.sqrMagnitude < 0.000001f) return false;
+        zAxis.Normalize();
+
+        Vector3 yAxis = Vector3.Cross(zAxis, xAxis);
+
+        rotation = Quaternion.LookRotation(zAxis, yAxis);
+        return true;
+    }
+
     private void SpawnHitVfx(Collider col, ActionWindow window, Vector3 center)
     {
         if (Actor.Effect == null) return;
@@ -454,15 +577,26 @@ public abstract class ComboEngineBase
             ? col.ClosestPoint(swordTransform.position)
             : col.ClosestPoint(center);
 
-        Transform baseTransform = swordTransform != null ? swordTransform : Actor.Transform;
-        Vector3 currentEuler = baseTransform.rotation.eulerAngles;
+        // 🔥 HƯỚNG HIT VFX = MẶT CẮT CỦA KIẾM: coi lưỡi kiếm như 1 mặt cắt đi qua 2 điểm A/B trên lưỡi
+        // và điểm lệch delta — VFX đặt ngay trên mặt phẳng đó (xem TryBuildCuttingPlaneRotation).
+        // Mặt cắt suy biến (đâm thẳng / không đo được lưỡi) → fallback: +Z theo hướng chém/hitbox như cũ.
+        Quaternion vfxRotation;
+        if (!TryBuildCuttingPlaneRotation(out vfxRotation))
+        {
+            Vector3 slashDirection = _swordMoveDelta;
+            if (slashDirection.sqrMagnitude < 0.000001f)
+                slashDirection = swordTransform != null ? swordTransform.forward : Actor.Transform.forward;
+            slashDirection.Normalize();
 
-        Vector3 dirToActor = (Actor.Transform.position - hitPosition).normalized;
-        float targetZAngle = currentEuler.z;
-        if (dirToActor != Vector3.zero)
-            targetZAngle = Mathf.Atan2(dirToActor.y, dirToActor.x) * Mathf.Rad2Deg;
+            // Up tham chiếu: world-up; chém dọc (bổ xuống/hất lên) thì dùng hướng mặt để tránh suy biến LookRotation
+            Vector3 upReference = Vector3.up;
+            if (Mathf.Abs(Vector3.Dot(slashDirection, upReference)) > 0.95f)
+                upReference = Actor.Transform.forward;
+            if (Mathf.Abs(Vector3.Dot(slashDirection, upReference)) > 0.95f)
+                upReference = Vector3.right;
 
-        Quaternion vfxRotation = Quaternion.Euler(currentEuler.x, currentEuler.y, targetZAngle);
+            vfxRotation = Quaternion.LookRotation(slashDirection, upReference);
+        }
 
         bool isPrimary = !_majorVfxTriggeredWindows.Contains(window);
         if (isPrimary)
