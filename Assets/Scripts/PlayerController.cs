@@ -46,6 +46,25 @@ public class PlayerController : CharacterActor,
     [field: SerializeField]
     public AnimationCurve DashCurve { get; private set; } = AnimationCurve.Linear(0, 1, 1, 0);
 
+    [Header("Lunge Settings")]
+    [Tooltip("Khoảng cách 3D xa nhất tới mục tiêu để vẫn kích hoạt lunge (địch trên không/thấp hơn đều tính theo khoảng cách 3D). Phải <= CombatDetection.radiusCheck thì mới tìm thấy mục tiêu ở tầm này")]
+    [field: SerializeField] public float LungeRange { get; private set; } = 5f;
+
+    [Tooltip("Lunge dừng khi còn cách mục tiêu khoảng này (stopRange)")]
+    [field: SerializeField] public float StopRange { get; private set; } = 1f;
+
+    [Tooltip("Tốc độ lao trung bình (m/s) — thời gian lunge = quãng đường cần lao / tốc độ này")]
+    [field: SerializeField] public float LungeSpeed { get; private set; } = 18f;
+
+    [Tooltip("Tự động vào PlayerLungeState trước đòn đánh khi mục tiêu trong LungeRange và ngoài StopRange, lao xong tự nối đòn")]
+    [field: SerializeField] public bool LungeBeforeAttack { get; private set; } = true;
+
+    [Tooltip("Easing quãng đường lao (0 → 1): vọt nhanh lúc đầu, giảm tốc về điểm dừng")]
+    [field: SerializeField]
+    public AnimationCurve LungeCurve { get; private set; } = new AnimationCurve(
+        new Keyframe(0f, 0f, 0f, 2.5f),
+        new Keyframe(1f, 1f, 0f, 0f));
+
     [Header("Movement & Rotation")]
     [field: SerializeField] public float RotationSpeed { get; private set; } = 15f;
     [field: SerializeField] public float AirControl { get; private set; } = 8f;
@@ -123,6 +142,10 @@ public class PlayerController : CharacterActor,
 
     private Combat.Parry.ParryMovementType _pendingParryMovement;
 
+    // Mục tiêu + cờ nối đòn cho lần vào PlayerLungeState tiếp theo (giống pattern ParryMovement ở trên)
+    private Transform _pendingLungeTarget;
+    private bool _pendingLungeChainToAttack;
+
     // Temp rotation lock (parry snap)
     private float _tempRotationLockTimer = 0f;
     private Quaternion _lockedRotation;
@@ -138,7 +161,11 @@ public class PlayerController : CharacterActor,
     #region VELOCITY PROVIDERS
 
     private RootMotionVelocityProvider _rootMotionProvider;
+    private LungeVelocityProvider _lungeProvider;
     private readonly List<IVelocityProvider> _velocityProviders = new List<IVelocityProvider>();
+
+    /// <summary>Provider lao về mục tiêu — PlayerLungeState điều khiển qua đây.</summary>
+    public LungeVelocityProvider LungeProvider => _lungeProvider;
 
     public void RegisterVelocityProvider(IVelocityProvider provider)
     {
@@ -281,6 +308,8 @@ public class PlayerController : CharacterActor,
     /// <summary>Tốc độ rơi tối thiểu (m/s) để phát land animation.</summary>
     [field: SerializeField] public float LandAnimImpactThreshold { get; private set; } = 4f;
     public readonly int Anim_Dash = Animator.StringToHash("HumanM@Dash01");
+    /// <summary>State "Lunge" khai báo riêng trên Animator (MainCharacter 1.controller) — dùng bởi PlayerLungeState.</summary>
+    public readonly int Anim_Lunge = Animator.StringToHash("Lunge");
     public readonly int Anim_DashBack = Animator.StringToHash("DashBack");
     public readonly int HitReactionAnimName = Animator.StringToHash("KnockBack");
     public readonly int Anim_Parry = Animator.StringToHash("HumanM@Parry01");
@@ -497,6 +526,47 @@ public class PlayerController : CharacterActor,
 
     #endregion
 
+    #region LUNGE API
+
+    /// <summary>
+    /// Yêu cầu vào PlayerLungeState. <paramref name="target"/> null → state tự tìm
+    /// mục tiêu gần nhất bằng CombatDetection, không có mục tiêu thì lao về phía trước.
+    /// <paramref name="chainToAttack"/> true → lao tới StopRange xong tự nối Attack.
+    /// </summary>
+    public void RequestLunge(Transform target = null, bool chainToAttack = false)
+    {
+        _pendingLungeTarget = target;
+        _pendingLungeChainToAttack = chainToAttack;
+        RequestState(StateRequestType.Lunge);
+    }
+
+    public (Transform target, bool chainToAttack) ConsumePendingLungeTarget()
+    {
+        var result = (_pendingLungeTarget, _pendingLungeChainToAttack);
+        _pendingLungeTarget = null;
+        _pendingLungeChainToAttack = false;
+        return result;
+    }
+
+    /// <summary>Lunge là CHILD state (của Grounded) nên phải duyệt cả chuỗi như IsDashing.</summary>
+    public PlayerLungeState GetLungeState()
+    {
+        PlayerBaseState s = CurrentState;
+        while (s != null)
+        {
+            if (s is PlayerLungeState lungeState) return lungeState;
+            s = s.ChildState;
+        }
+        return null;
+    }
+
+    public bool IsLunging => GetLungeState() != null;
+
+    /// <summary>Mục tiêu đang lao về phía (null nếu không đang lunge hoặc đang lao về điểm cố định).</summary>
+    public Transform LungeTarget => GetLungeState()?.Target;
+
+    #endregion
+
     #region STATE REQUEST API
 
     public void RequestState(StateRequestType type, GameObject source = null)
@@ -538,6 +608,10 @@ public class PlayerController : CharacterActor,
 
                 case StateRequestType.Dash:
                     HandleDashStateRequest();
+                    return;
+
+                case StateRequestType.Lunge:
+                    HandleLungeStateRequest();
                     return;
 
                 case StateRequestType.Jump:
@@ -604,12 +678,70 @@ public class PlayerController : CharacterActor,
         if (category == StateCategory.Combat) return;
         if (category == StateCategory.Override) return;
 
+        // 🔥 Lunge trước đòn: địch trong LungeRange nhưng chưa đủ gần để đánh trúng
+        // → vào PlayerLungeState lao tới StopRange trước, tới nơi tự nối Attack.
+        // Đòn đã được PlayerSkillManager ghi vào _pendingComboType nên nối đòn vẫn đúng chiêu.
+        if (TryStartLungeBeforeAttack()) return;
+
         SwitchState(States.Attack());
+    }
+
+    /// <summary>
+    /// Thử mở màn đòn đánh bằng một cú lunge. Trả true nếu đã vào lunge
+    /// (hoặc đang lunge và đã ghi cờ nối đòn) — trường hợp đó KHÔNG được switch Attack ngay.
+    /// </summary>
+    private bool TryStartLungeBeforeAttack()
+    {
+        if (!LungeBeforeAttack) return false;
+
+        // Lunge được cả khi đứng đất (Grounded) lẫn trên không (Airborne) —
+        // địch trên không trung hay thấp hơn đều lao tới được theo khoảng cách 3D
+        if (CurrentState is not PlayerGroundedState && CurrentState is not PlayerAirborneState) return false;
+
+        // Đang lunge mà người chơi bấm đánh tiếp → lunge xong tự nối đòn
+        if (GetLungeState() is PlayerLungeState lunging)
+        {
+            lunging.ChainToAttack = true;
+            return true;
+        }
+
+        if (CombatDetection == null) return false;
+
+        Vector3 facing = Model != null ? Model.forward : transform.forward;
+        GameObject targetGO = CombatDetection.GetNearestTarget(transform.position, facing, gameObject);
+        if (targetGO == null) return false;
+
+        float distance = Vector3.Distance(transform.position, targetGO.transform.position);
+
+        // Đã trong tầm đánh (<= StopRange) hoặc ngoài tầm lao (> LungeRange) → đánh như cũ
+        if (distance <= StopRange || distance > LungeRange) return false;
+
+        _pendingLungeTarget = targetGO.transform;
+        _pendingLungeChainToAttack = true;
+        CurrentState.SetChildState(States.Lunge());
+        return true;
+    }
+
+    private void HandleLungeStateRequest()
+    {
+        var category = CurrentState?.Category ?? StateCategory.Locomotion;
+        if (category == StateCategory.Override) return;
+        if (category == StateCategory.Combat) return;
+        if (IsLunging) return;
+
+        if (CurrentState is PlayerGroundedState || CurrentState is PlayerAirborneState)
+        {
+            CurrentState.SetChildState(States.Lunge());
+            return;
+        }
+
+        Debug.LogWarning($"[PlayerController] HandleLungeStateRequest: lunge chỉ hỗ trợ khi đang Grounded/Airborne (hiện tại: {CurrentState?.GetType().Name})");
     }
 
     private void HandleDashStateRequest()
     {
         if (!TryDash) return;
+        if (IsLunging) return; // đang lunge thì dash không được thay child giữa chừng
 
         var category = CurrentState?.Category ?? StateCategory.Locomotion;
         if (category == StateCategory.Override) return;
@@ -727,6 +859,9 @@ public class PlayerController : CharacterActor,
     {
         _rootMotionProvider = new RootMotionVelocityProvider();
         RegisterVelocityProvider(_rootMotionProvider);
+
+        _lungeProvider = new LungeVelocityProvider();
+        RegisterVelocityProvider(_lungeProvider);
 
         _physicsHandler = new GravityHandler(_gravity, GravityScaling, FallClamp);
         _rotationHandler = new ModelRotationHandler();
@@ -1041,6 +1176,73 @@ public class PlayerController : CharacterActor,
         _velocity.z = z;
         _jumpVelocity = y;
     }
+
+    #endregion
+
+    #region LUNGE GIZMOS
+
+#if UNITY_EDITOR
+    // Chọn Player trong Hierarchy là thấy: cầu LungeRange quanh player (cyan),
+    // cầu StopRange quanh mục tiêu (cam), đường lao 3D + điểm dừng (xanh lá).
+    // Chạy cả Edit mode (tìm mục tiêu bằng CombatDetection) lẫn Play mode (mục tiêu đang lunge).
+    private void OnDrawGizmosSelected()
+    {
+        Gizmos.color = new Color(0.2f, 0.8f, 1f, 0.35f);
+        Gizmos.DrawWireSphere(transform.position, LungeRange);
+
+        PlayerLungeState lunging = GetLungeState();
+        Transform target = lunging != null ? lunging.Target : null;
+
+        if (target == null && CombatDetection != null)
+        {
+            Vector3 facing = Model != null ? Model.forward : transform.forward;
+            GameObject targetGO = CombatDetection.GetNearestTarget(transform.position, facing, gameObject);
+            target = targetGO != null ? targetGO.transform : null;
+        }
+
+        Vector3 labelPos = transform.position + Vector3.up * 2.4f;
+
+        if (target != null)
+        {
+            // Hướng lao 3D: địch trên không thì điểm dừng cũng trên không ngang độ cao với địch
+            Vector3 toTarget = target.position - transform.position;
+            Vector3 dir;
+            if (toTarget.sqrMagnitude > 0.001f)
+            {
+                dir = toTarget.normalized;
+            }
+            else
+            {
+                dir = transform.forward;
+                dir.y = 0f;
+                dir = dir.sqrMagnitude > 0.001f ? dir.normalized : Vector3.forward;
+            }
+
+            // Điểm dừng lunge: cách mục tiêu đúng StopRange theo khoảng cách 3D
+            Vector3 destination = target.position - dir * StopRange;
+
+            Gizmos.color = new Color(1f, 0.55f, 0.15f, 0.9f);
+            Gizmos.DrawWireSphere(target.position, StopRange);
+
+            Gizmos.color = Color.red;
+            Gizmos.DrawLine(transform.position, target.position);
+
+            Gizmos.color = Color.green;
+            Gizmos.DrawWireSphere(destination, 0.22f);
+            Gizmos.DrawLine(destination, target.position);
+
+            UnityEditor.Handles.Label(destination + Vector3.up * 0.9f, "điểm dừng");
+        }
+        else if (lunging != null)
+        {
+            // Đang lunge về điểm cố định phía trước (không có mục tiêu)
+            Gizmos.color = Color.green;
+            Gizmos.DrawWireSphere(lunging.Destination + Vector3.up * 0.5f, 0.22f);
+        }
+
+        UnityEditor.Handles.Label(labelPos, $"LungeRange {LungeRange:0.0}m • StopRange {StopRange:0.0}m");
+    }
+#endif
 
     #endregion
 

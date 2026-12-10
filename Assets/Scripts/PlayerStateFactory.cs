@@ -16,6 +16,7 @@ public class PlayerStateFactory
     public PlayerBaseState Land(bool moving) => new PlayerLandState(_ctx, this, moving);
     public PlayerBaseState Dash() => new PlayerDashState(_ctx, this);
     public PlayerBaseState AirDash() => new PlayerAirDashState(_ctx, this);
+    public PlayerBaseState Lunge() => new PlayerLungeState(_ctx, this);
 
     public PlayerBaseState Attack() => new PlayerAttackState(_ctx, this);
     public PlayerBaseState Dead() => new PlayerDeadState(_ctx, this);

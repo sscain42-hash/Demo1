@@ -24,6 +24,11 @@ public class PlayerAirborneState : PlayerBaseState
         _airborneTimer += _ctx.PlayerDeltaTime;
 
         _ctx.HandleRotation();
+
+        // Đang lunge (child) → lunge tự xử lý chuyển động 3D + điểm kết thúc,
+        // không cho air control / landing / air-dash / double-jump đổi state giữa chừng
+        if (_childState is PlayerLungeState) return;
+
         ApplyAirControl();
         CheckLanding();
 
@@ -112,10 +117,11 @@ public class PlayerAirborneState : PlayerBaseState
         // Chỉ can thiệp khi đang rơi thật (JumpVelocity <= 0)
         if (_ctx.JumpVelocity > 0f) return;
 
-        // Không đụng vào takeoff / airdash / rise states
+        // Không đụng vào takeoff / airdash / rise / lunge states
         if (_childState is PlayerJumpState ||
             _childState is PlayerAirDashState ||
-            _childState is PlayerAirRiseState) return;
+            _childState is PlayerAirRiseState ||
+            _childState is PlayerLungeState) return;
 
         PlayerBaseState desired = GetDesiredFallState();
         if (desired != null && desired.GetType() != _childState?.GetType())

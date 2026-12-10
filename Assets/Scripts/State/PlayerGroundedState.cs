@@ -29,6 +29,9 @@ public class PlayerGroundedState : PlayerBaseState
     {
         _ctx.HandleRotation();
 
+        // Đang lunge (child) thì lunge tự xử lý điểm kết thúc — không cho jump/dash ngắt ngang
+        if (_childState is PlayerLungeState) return;
+
         // Cho phép jump khi đang attack (game feel)
         if (_ctx.TryJump && _ctx.JumpBufferCounter > 0f)
         {
