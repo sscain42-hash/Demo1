@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a3e65eff38b53424dab02fc9a2e81b22, type: 3}
   m_Name: Slash White
   m_EditorClassIdentifier: Assembly-CSharp::Demo1.VFX.SwordTrailPreset
-  trailMaterial: {fileID: 2100000, guid: e228e175bab92274ea7d96a57a02c05e, type: 2}
+  trailMaterial: {fileID: 2100000, guid: 099a7a0f81f474e42818acf760e6c417, type: 2}
   dissolvePropertyName: _Dissolve
   maximumDissolve: 0
   trailLifetime: 0.22
@@ -83,7 +83,10 @@ MonoBehaviour:
     m_ColorSpace: -1
     m_NumColorKeys: 3
     m_NumAlphaKeys: 2
+  startActive: 0
   clearPreviousTrailOnStart: 1
+  continueSamplingAfterStop: 1
+  stopSampleDuration: 0.12
   smoothLowFps: 1
   maximumSmoothedSection: 0.08
   maxIntermediateSections: 8

@@ -42,6 +42,12 @@ namespace Demo1.VFX
         [Tooltip("Dùng unscaled time (trail vẫn chạy khi hit-stop / timeScale = 0).")]
         public bool useUnscaledTime;
 
+        [Header("Stop")]
+        [Tooltip("Sau StopTrail vẫn tiếp tục ghi điểm trong khoảng thời gian này, để trail 'trôi' theo đà vung kiếm thay vì đông cứng ngay.")]
+        public bool continueSamplingAfterStop = true;
+        [Min(0f), Tooltip("Thời gian tiếp tục ghi điểm sau khi StopTrail (giây). 0 = tắt.")]
+        public float stopSampleDuration = 0.12f;
+
         // ------------------------------------------------------------------ Low FPS Curve Smoothing
         public bool smoothLowFps = true;
         [Min(0.001f)] public float maximumSmoothedSection = 0.08f;
@@ -74,6 +80,8 @@ namespace Demo1.VFX
         MaterialPropertyBlock mpb;
 
         bool active;
+        bool stopping;
+        float stopDeadline;
         bool hasLast;
         Vector3 lastA, lastB;
         float lastSampleTime;
@@ -99,6 +107,7 @@ namespace Demo1.VFX
             }
             trailLifetime = Mathf.Max(0.01f, trailLifetime);
             maximumSmoothedSection = Mathf.Max(0.001f, maximumSmoothedSection);
+            stopSampleDuration = Mathf.Max(0f, stopSampleDuration);
             linesAlongTrail = Mathf.Clamp(linesAlongTrail, 2, 16);
         }
 
@@ -133,6 +142,7 @@ namespace Demo1.VFX
         {
             if (timedRoutine != null) { StopCoroutine(timedRoutine); timedRoutine = null; }
             active = false;
+            stopping = false;
             ClearTrail();
         }
 
@@ -145,6 +155,7 @@ namespace Demo1.VFX
         // ---------------------------------------------------------------- public API
         public void StartTrail()
         {
+            stopping = false;
             if (clearPreviousTrailOnStart) ClearTrail();
             active = true;
             hasLast = false;
@@ -154,7 +165,15 @@ namespace Demo1.VFX
 
         public void StopTrail()
         {
+            if (stopping) return;
             if (!active) return;
+            if (continueSamplingAfterStop && stopSampleDuration > 0f)
+            {
+                // Grace period: vẫn ghi điểm để trail trôi theo đà vung, hết giờ mới chốt.
+                stopping = true;
+                stopDeadline = Now() + stopSampleDuration;
+                return;
+            }
             if (GetPoints(out var a, out var b))
                 AddSection(a, b, Now(), true);   // chốt đầu trail lần cuối
             active = false;
@@ -194,6 +213,12 @@ namespace Demo1.VFX
             if (!trailMaterial) return;
 
             float now = Now();
+            if (stopping && now >= stopDeadline)
+            {
+                stopping = false;
+                active = false;
+                hasLast = false;
+            }
             if (active) TrySample(now);
             RemoveExpired(now);
             Rebuild(now);
@@ -209,8 +234,10 @@ namespace Demo1.VFX
 
             if (hasLast)
             {
+                // Trong grace period sau StopTrail, nới ngưỡng để bắt cả phần đuôi chuyển động chậm.
+                float minDist = minimumSectionDistance * (stopping ? 0.5f : 1f);
                 float moved = Mathf.Max((a - lastA).sqrMagnitude, (b - lastB).sqrMagnitude);
-                if (moved < minimumSectionDistance * minimumSectionDistance) return;
+                if (moved < minDist * minDist) return;
             }
             AddSection(a, b, now, false);
         }

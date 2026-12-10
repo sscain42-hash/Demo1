@@ -37,7 +37,7 @@ Material:
     - _DstBlend: 1
     - _EdgeWidth: 0.1
     - _Intensity: 3
-    - _ScrollSpeed: 3.15
+    - _ScrollSpeed: 0.25
     - _SrcBlend: 5
     - _WidthPower: 0.8
     m_Colors:

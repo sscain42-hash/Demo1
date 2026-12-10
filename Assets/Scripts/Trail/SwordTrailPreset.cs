@@ -35,6 +35,11 @@ namespace Demo1.VFX
         public bool startActive = false;
         public bool clearPreviousTrailOnStart = true;
 
+        [Header("Stop")]
+        [Tooltip("Sau StopTrail vẫn tiếp tục ghi điểm trong stopSampleDuration giây.")]
+        public bool continueSamplingAfterStop = true;
+        [Min(0f)] public float stopSampleDuration = 0.12f;
+
         [Header("Low FPS Curve Smoothing")]
         public bool smoothLowFps = true;
         [Min(0.001f), Tooltip("Khoảng cách tối đa giữa 2 section sau khi làm mượt.")]
@@ -57,6 +62,8 @@ namespace Demo1.VFX
             t.colorOverLifetime = CloneGradient(colorOverLifetime);
             t.startActive = startActive;
             t.clearPreviousTrailOnStart = clearPreviousTrailOnStart;
+            t.continueSamplingAfterStop = continueSamplingAfterStop;
+            t.stopSampleDuration = stopSampleDuration;
             t.smoothLowFps = smoothLowFps;
             t.maximumSmoothedSection = maximumSmoothedSection;
             t.maxIntermediateSections = maxIntermediateSections;
@@ -77,6 +84,8 @@ namespace Demo1.VFX
             colorOverLifetime = CloneGradient(t.colorOverLifetime);
             startActive = t.startActive;
             clearPreviousTrailOnStart = t.clearPreviousTrailOnStart;
+            continueSamplingAfterStop = t.continueSamplingAfterStop;
+            stopSampleDuration = t.stopSampleDuration;
             smoothLowFps = t.smoothLowFps;
             maximumSmoothedSection = t.maximumSmoothedSection;
             maxIntermediateSections = t.maxIntermediateSections;

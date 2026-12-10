@@ -43,7 +43,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _AlphaGamma: 0.3
-    - _Cull: 1
+    - _Cull: 0
     - _DebugFaces: 0
     - _DistortionStrength: 1
     - _EdgePow: 10
@@ -55,7 +55,7 @@ Material:
     - _UseProcNoise: 1
     m_Colors:
     - _DistortionSpeed: {r: 0.5, g: 0.2, b: 0, a: 0}
-    - _EdgeColor: {r: 0, g: 0, b: 0, a: 0.18039216}
+    - _EdgeColor: {r: 0.4641509, g: 0.4641509, b: 0.4641509, a: 0}
     - _GlassTint: {r: 1, g: 1, b: 1, a: 1}
     - _Speed: {r: 0.5, g: 0, b: 0, a: 0}
     - _TrailColor: {r: 0.8705506, g: 0.8705506, b: 0.8705506, a: 1}

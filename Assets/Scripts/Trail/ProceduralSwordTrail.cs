@@ -1,0 +1,796 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Demo1.VFX
+{
+    /// <summary>
+    /// Hệ thống Sword Slash Trail procedural với hiệu năng cao, đường cong mượt, và Start/Stop sạch.
+    /// Tương thích URP/Built-in, dùng Dynamic Mesh với pre-allocated lists để tránh GC Alloc.
+    /// 
+    /// Cách dùng:
+    /// 1. Gắn component vào object cha của kiếm
+    /// 2. Gán basePoint (gần chuôi) và tipPoint (mũi kiếm)
+    /// 3. Gán trailMaterial (thường là shader additive/transparent)
+    /// 4. Gọi StartTrail() / StopTrail() qua code hoặc Animation Event
+    /// 
+    /// Animation Event:
+    /// - TrailOn() = StartTrail()
+    /// - TrailOff() = StopTrail()
+    /// - TrailOnForSeconds(seconds) = Start rồi tự Stop sau n giây
+    /// </summary>
+    [DisallowMultipleComponent]
+    public class ProceduralSwordTrail : MonoBehaviour
+    {
+        #region Enums & State
+        
+        public enum State { Idle, Emitting, Fading }
+        
+        /// <summary>Sample một vị trí trên vũ khí tại thời điểm cụ thể.</summary>
+        struct Sample
+        {
+            public Vector3 basePos;  // Vị trí gốc (gần chuôi)
+            public Vector3 tipPos;   // Vị trí mũi
+            public float time;       // Thời gian khi sample được ghi
+            public float speed;      // Tốc độ tại thời điểm sample (dùng cho UV arc-length)
+        }
+        
+        /// <summary>Runtime data cho một layer trail (nếu hỗ trợ multi-layer).</summary>
+        class LayerRuntime
+        {
+            public GameObject go;
+            public MeshFilter meshFilter;
+            public MeshRenderer meshRenderer;
+            public Mesh mesh;
+            public MaterialPropertyBlock mpb;
+        }
+        
+        #endregion
+        
+        #region Serialized Settings
+        
+        [Header("Preset")]
+        [Tooltip("Preset configuration (tùy chọn - ghi đè các setting bên dưới khi Apply).")]
+        public ProceduralSwordTrailPreset preset;
+        [SerializeField, HideInInspector] ProceduralSwordTrailPreset _appliedPreset;
+        
+        [Header("Weapon Anchors")]
+        [Tooltip("Transform gần chuôi/gốc lưỡi kiếm.")]
+        public Transform basePoint;
+        
+        [Tooltip("Transform ở mũi lưỡi kiếm.")]
+        public Transform tipPoint;
+        
+        [Header("Trail Settings")]
+        [Tooltip("Material cho trail (thường là shader additive/transparent).")]
+        public Material trailMaterial;
+        
+        [Min(0.01f), Tooltip("Thời gian tồn tại của một sample trên trail (giây).")]
+        public float lifetime = 0.35f;
+        
+        [Min(0f), Tooltip("Khoảng cách tối thiểu để ghi một sample mới (world units).")]
+        public float minSampleDistance = 0.015f;
+        
+        [Min(0f), Tooltip("Thời gian tối thiểu giữa 2 lần sample (0 = mỗi frame).")]
+        public float sampleInterval = 0f;
+        
+        [Range(2, 16), Tooltip("Số vertex ngang bề rộng trail (2 = chỉ 2 cạnh).")]
+        public int linesAcrossTrail = 2;
+        
+        [Header("Smoothing & Curvature")]
+        [Tooltip("Bật làm mượt đường cong khi FPS thấp hoặc di chuyển nhanh.")]
+        public bool enableSmoothing = true;
+        
+        [Min(0.01f), Tooltip("Khoảng cách tối đa giữa 2 sample sau khi làm mượt (chèn thêm điểm trung gian).")]
+        public float maxSmoothedDistance = 0.08f;
+        
+        [Range(0, 32), Tooltip("Số điểm trung gian tối đa chèn giữa 2 sample gốc.")]
+        public int maxIntermediatePoints = 8;
+        
+        [Header("Fade & Taper")]
+        [Tooltip("Tắt dần alpha theo tuổi sample.")]
+        public bool fadeAlphaOverLifetime = true;
+        
+        [Tooltip("Curve alpha theo tuổi (0 = mới nhất, 1 = cũ nhất).")]
+        public AnimationCurve alphaOverLifetime = new AnimationCurve(
+            new Keyframe(0f, 1f),
+            new Keyframe(1f, 0f));
+        
+        [Tooltip("Taper độ rộng: đầu trail rộng hơn đuôi.")]
+        public bool taperWidth = true;
+        
+        [Range(0f, 1f), Tooltip("Độ rộng đuôi trail so với đầu (0 = đuôi nhọn hẳn, 1 = đều).")]
+        public float tailWidthRatio = 0.3f;
+        
+        [Header("Color Gradient")]
+        [Tooltip("Màu nhân thêm theo tuổi sample.")]
+        public Gradient colorOverLifetime = new Gradient();
+        
+        [Header("Stop & Fade Out")]
+        [Tooltip("Sau StopTrail vẫn tiếp tục ghi điểm trong khoảng thời gian này để trail trôi theo đà.")]
+        public bool continueSamplingAfterStop = true;
+        
+        [Min(0f), Tooltip("Thời gian tiếp tục ghi điểm sau StopTrail (giây).")]
+        public float stopGraceDuration = 0.12f;
+        
+        [Min(0f), Tooltip("Thời gian fade out toàn bộ trail sau khi ngừng hoàn toàn (giây).")]
+        public float fadeOutDuration = 0.2f;
+        
+        [Header("Performance")]
+        [Tooltip("Dùng unscaled time (trail vẫn chạy khi hit-stop / timeScale = 0).")]
+        public bool useUnscaledTime = false;
+        
+        [Tooltip("Shader property name cho dissolve (để dùng MaterialPropertyBlock).")]
+        public string dissolvePropertyName = "_Dissolve";
+        
+        [Range(0f, 1f), Tooltip("Giá trị dissolve mặc định.")]
+        public float dissolveValue = 0f;
+        
+        [Header("Debug")]
+        [Tooltip("Vẽ Gizmos hiển thị base/tip points khi.")]
+        public bool drawGizmos = true;
+        
+        #endregion
+        
+        #region Runtime State
+        
+        private State _state = State.Idle;
+        private float _fadeOutTimer;
+        private float _stopGraceDeadline;
+        
+        // Sample history (raw positions)
+        private readonly List<Sample> _rawSamples = new List<Sample>(128);
+        
+        // Smoothed samples (for mesh generation)
+        private readonly List<Sample> _smoothedSamples = new List<Sample>(256);
+        
+        // Mesh data (pre-allocated)
+        private readonly List<Vector3> _vertices = new List<Vector3>(1024);
+        private readonly List<Vector2> _uvs = new List<Vector2>(1024);
+        private readonly List<Color> _colors = new List<Color>(1024);
+        private readonly List<int> _triangles = new List<int>(2048);
+        
+        // Mesh object
+        private LayerRuntime _layer;
+        
+        // Sampling state
+        private Vector3 _lastBasePos;
+        private Vector3 _lastTipPos;
+        private bool _hasLastSample;
+        private float _lastSampleTime;
+        private float _totalArcLength; // Cho UV arc-length
+        
+        // Shader property IDs
+        private int _dissolveId;
+        private int _colorId;
+        
+        #endregion
+        
+        #region Properties
+        
+        public State CurrentState => _state;
+        public bool IsEmitting => _state == State.Emitting;
+        public bool IsActive => _state != State.Idle;
+        
+        #endregion
+        
+        #region Preset
+        
+        /// <summary>Áp dụng preset vào component (copy giá trị từ preset).</summary>
+        public void ApplyPreset()
+        {
+            if (preset != null)
+            {
+                preset.ApplyTo(this);
+                _appliedPreset = preset;
+            }
+        }
+        
+        void OnValidate()
+        {
+            // Tự áp preset khi vừa gán/đổi preset trong Inspector
+            if (preset != _appliedPreset)
+            {
+                if (preset != null) preset.ApplyTo(this);
+                _appliedPreset = preset;
+            }
+            
+            // Clamp các giá trị
+            lifetime = Mathf.Max(0.01f, lifetime);
+            minSampleDistance = Mathf.Max(0f, minSampleDistance);
+            maxSmoothedDistance = Mathf.Max(0.01f, maxSmoothedDistance);
+            linesAcrossTrail = Mathf.Clamp(linesAcrossTrail, 2, 16);
+            maxIntermediatePoints = Mathf.Clamp(maxIntermediatePoints, 0, 32);
+            tailWidthRatio = Mathf.Clamp01(tailWidthRatio);
+            dissolveValue = Mathf.Clamp01(dissolveValue);
+        }
+        
+        #endregion
+        
+        #region Lifecycle
+        
+        void Awake()
+        {
+            SetupMeshObject();
+            CacheShaderPropertyIds();
+        }
+        
+        void OnEnable()
+        {
+            if (_layer == null) SetupMeshObject();
+            if (startOnEnable) StartTrail();
+        }
+        
+        void OnDisable()
+        {
+            StopTrailImmediate();
+            ClearTrail();
+        }
+        
+        void OnDestroy()
+        {
+            CleanupMeshObject();
+        }
+        
+        void LateUpdate()
+        {
+            float now = Now();
+            
+            // State machine
+            switch (_state)
+            {
+                case State.Idle:
+                    // Không làm gì
+                    break;
+                    
+                case State.Emitting:
+                    ProcessEmitting(now);
+                    break;
+                    
+                case State.Fading:
+                    ProcessFading(now);
+                    break;
+            }
+            
+            // Luôn cleanup old samples và rebuild mesh nếu có dữ liệu
+            CleanupOldSamples(now);
+            
+            if (_rawSamples.Count > 0)
+            {
+                GenerateSmoothedSamples();
+                RebuildMesh(now);
+            }
+            else
+            {
+                HideMesh();
+            }
+        }
+        
+        #endregion
+        
+        #region Public API
+        
+        [Tooltip("Tự động Start khi OnEnable.")]
+        public bool startOnEnable = false;
+        
+        /// <summary>Bắt đầu ghi trail. Xóa trail cũ nếu clearOnStart = true.</summary>
+        public void StartTrail(bool clearOnStart = true)
+        {
+            if (clearOnStart) ClearTrail();
+            
+            _state = State.Emitting;
+            _fadeOutTimer = 0f;
+            _stopGraceDeadline = 0f;
+            _hasLastSample = false;
+            _totalArcLength = 0f;
+            
+            // Ghi sample đầu ngay lập tức
+            RecordCurrentSample(Now());
+        }
+        
+        /// <summary>Ngừng ghi trail, bắt đầu fade out.</summary>
+        public void StopTrail()
+        {
+            if (_state != State.Emitting) return;
+            
+            if (continueSamplingAfterStop && stopGraceDuration > 0f)
+            {
+                // Grace period: vẫn ghi điểm trong stopGraceDuration
+                _stopGraceDeadline = Now() + stopGraceDuration;
+            }
+            else
+            {
+                // Vào fading ngay
+                EnterFading();
+            }
+        }
+        
+        /// <summary>Ngừng và xóa trail ngay lập tức (dùng cho teleport/hủy chiêu).</summary>
+        public void StopTrailImmediate()
+        {
+            _state = State.Idle;
+            _fadeOutTimer = 0f;
+            _stopGraceDeadline = 0f;
+        }
+        
+        /// <summary>Xóa toàn bộ dữ liệu trail.</summary>
+        public void ClearTrail()
+        {
+            _rawSamples.Clear();
+            _smoothedSamples.Clear();
+            _hasLastSample = false;
+            _totalArcLength = 0f;
+            HideMesh();
+        }
+        
+        /// <summary>Start trail và tự động Stop sau n giây.</summary>
+        public void StartTrailForSeconds(float seconds)
+        {
+            StartCoroutine(StartThenStop(seconds));
+        }
+        
+        IEnumerator StartThenStop(float seconds)
+        {
+            StartTrail();
+            if (useUnscaledTime) yield return new WaitForSecondsRealtime(seconds);
+            else yield return new WaitForSeconds(seconds);
+            StopTrail();
+        }
+        
+        // Animation Event friendly methods
+        public void TrailOn() => StartTrail();
+        public void TrailOff() => StopTrail();
+        public void TrailOnForSeconds(float seconds) => StartTrailForSeconds(seconds);
+        public void TrailClear() => ClearTrail();
+        
+        #endregion
+        
+        #region State Processing
+        
+        void ProcessEmitting(float now)
+        {
+            // Kiểm tra grace period deadline
+            if (_stopGraceDeadline > 0f && now >= _stopGraceDeadline)
+            {
+                _stopGraceDeadline = 0f;
+                EnterFading();
+                return;
+            }
+            
+            // Ghi sample mới
+            RecordCurrentSample(now);
+        }
+        
+        void ProcessFading(float now)
+        {
+            _fadeOutTimer += useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
+            
+            if (_fadeOutTimer >= fadeOutDuration)
+            {
+                // Fade out hoàn tất
+                _state = State.Idle;
+                _fadeOutTimer = 0f;
+                HideMesh();
+            }
+        }
+        
+        void EnterFading()
+        {
+            _state = State.Fading;
+            _fadeOutTimer = 0f;
+            _stopGraceDeadline = 0f;
+        }
+        
+        #endregion
+        
+        #region Sampling
+        
+        void RecordCurrentSample(float now)
+        {
+            if (basePoint == null || tipPoint == null) return;
+            
+            Vector3 currentBase = basePoint.position;
+            Vector3 currentTip = tipPoint.position;
+            
+            // Kiểm tra sample interval
+            if (sampleInterval > 0f && _hasLastSample && (now - _lastSampleTime) < sampleInterval)
+                return;
+            
+            // Kiểm tra min distance
+            if (_hasLastSample)
+            {
+                float dist = Mathf.Max(
+                    Vector3.Distance(currentBase, _lastBasePos),
+                    Vector3.Distance(currentTip, _lastTipPos));
+                if (dist < minSampleDistance) return;
+            }
+            
+            // Tính tốc độ (dùng cho UV arc-length)
+            float speed = 0f;
+            if (_hasLastSample)
+            {
+                float dt = now - _lastSampleTime;
+                if (dt > 0.0001f)
+                    speed = Vector3.Distance(currentTip, _lastTipPos) / dt;
+            }
+            
+            // Thêm sample
+            _rawSamples.Add(new Sample
+            {
+                basePos = currentBase,
+                tipPos = currentTip,
+                time = now,
+                speed = speed
+            });
+            
+            // Cập nhật arc length
+            if (_hasLastSample)
+            {
+                _totalArcLength += Vector3.Distance(currentTip, _lastTipPos);
+            }
+            
+            _lastBasePos = currentBase;
+            _lastTipPos = currentTip;
+            _lastSampleTime = now;
+            _hasLastSample = true;
+        }
+        
+        void CleanupOldSamples(float now)
+        {
+            float expireTime = now - lifetime;
+            
+            while (_rawSamples.Count > 0 && _rawSamples[0].time < expireTime)
+            {
+                _rawSamples.RemoveAt(0);
+            }
+        }
+        
+        #endregion
+        
+        #region Smoothing (Catmull-Rom / Hermite)
+        
+        void GenerateSmoothedSamples()
+        {
+            _smoothedSamples.Clear();
+            int count = _rawSamples.Count;
+            
+            if (count == 0) return;
+            
+            if (count == 1)
+            {
+                _smoothedSamples.Add(_rawSamples[0]);
+                return;
+            }
+            
+            if (count == 2)
+            {
+                _smoothedSamples.Add(_rawSamples[0]);
+                _smoothedSamples.Add(_rawSamples[1]);
+                return;
+            }
+            
+            // Catmull-Rom interpolation cho đường cong mượt
+            for (int i = 0; i < count - 1; i++)
+            {
+                Sample p0 = _rawSamples[Mathf.Max(i - 1, 0)];
+                Sample p1 = _rawSamples[i];
+                Sample p2 = _rawSamples[i + 1];
+                Sample p3 = _rawSamples[Mathf.Min(i + 2, count - 1)];
+                
+                // Tính khoảng cách để quyết định có cần chèn điểm trung gian không
+                float dist = Vector3.Distance(p1.tipPos, p2.tipPos);
+                int subdivisions = 1;
+                
+                if (enableSmoothing && dist > maxSmoothedDistance)
+                {
+                    subdivisions = Mathf.Min(maxIntermediatePoints + 1,
+                        Mathf.CeilToInt(dist / maxSmoothedDistance));
+                }
+                
+                for (int step = 0; step <= subdivisions; step++)
+                {
+                    float t = (float)step / subdivisions;
+                    
+                    Vector3 smoothBase = CatmullRom(p0.basePos, p1.basePos, p2.basePos, p3.basePos, t);
+                    Vector3 smoothTip = CatmullRom(p0.tipPos, p1.tipPos, p2.tipPos, p3.tipPos, t);
+                    
+                    // Reconstruct direction từ base->tip để đảm bảo độ dài lưỡi
+                    Vector3 dir = (smoothTip - smoothBase).normalized;
+                    if (dir == Vector3.zero) dir = Vector3.forward;
+                    
+                    float bladeLen = Mathf.Lerp(
+                        Vector3.Distance(p1.basePos, p1.tipPos),
+                        Vector3.Distance(p2.basePos, p2.tipPos), t);
+                    smoothTip = smoothBase + dir * bladeLen;
+                    
+                    _smoothedSamples.Add(new Sample
+                    {
+                        basePos = smoothBase,
+                        tipPos = smoothTip,
+                        time = Mathf.Lerp(p1.time, p2.time, t),
+                        speed = Mathf.Lerp(p1.speed, p2.speed, t)
+                    });
+                }
+            }
+        }
+        
+        /// <summary>Catmull-Rom spline interpolation.</summary>
+        static Vector3 CatmullRom(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, float t)
+        {
+            float t2 = t * t;
+            float t3 = t2 * t;
+            
+            return 0.5f * (
+                (2f * p1) +
+                (-p0 + p2) * t +
+                (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 +
+                (-p0 + 3f * p1 - 3f * p2 + p3) * t3
+            );
+        }
+        
+        #endregion
+        
+        #region Mesh Generation
+        
+        void RebuildMesh(float now)
+        {
+            int count = _smoothedSamples.Count;
+            if (count < 2)
+            {
+                HideMesh();
+                return;
+            }
+            
+            int lines = Mathf.Max(2, linesAcrossTrail);
+            Transform meshTransform = _layer.meshFilter.transform;
+            
+            // Clear và pre-allocate
+            _vertices.Clear();
+            _uvs.Clear();
+            _colors.Clear();
+            _triangles.Clear();
+            
+            // Tính fade out factor
+            float fadeOutFactor = 1f;
+            if (_state == State.Fading)
+            {
+                fadeOutFactor = 1f - (_fadeOutTimer / fadeOutDuration);
+            }
+            
+            // Tính arc length cho UV
+            float currentArcLength = 0f;
+            
+            for (int i = 0; i < count; i++)
+            {
+                Sample s = _smoothedSamples[i];
+                
+                // Tính tuổi (0 = mới nhất, 1 = cũ nhất)
+                float age = Mathf.Clamp01((now - s.time) / lifetime);
+                
+                // Alpha theo curve
+                float alpha = fadeAlphaOverLifetime && alphaOverLifetime != null
+                    ? alphaOverLifetime.Evaluate(age) : 1f;
+                alpha *= fadeOutFactor;
+                
+                // Color theo gradient
+                Color gradColor = colorOverLifetime != null 
+                    ? colorOverLifetime.Evaluate(age) : Color.white;
+                gradColor.a *= alpha;
+                
+                // Taper width
+                float widthFactor = taperWidth ? Mathf.Lerp(tailWidthRatio, 1f, 1f - age) : 1f;
+                
+                // Tính UV x theo arc-length
+                float uvX = 0f;
+                if (_totalArcLength > 0.0001f)
+                {
+                    if (i > 0)
+                    {
+                        currentArcLength += Vector3.Distance(
+                            _smoothedSamples[i].tipPos,
+                            _smoothedSamples[i - 1].tipPos);
+                    }
+                    uvX = currentArcLength / _totalArcLength;
+                }
+                else
+                {
+                    uvX = (float)i / (count - 1);
+                }
+                
+                // Tạo vertices dọc bề rộng trail
+                for (int j = 0; j < lines; j++)
+                {
+                    float v = j / (float)(lines - 1);
+                    Vector3 pos = Vector3.Lerp(s.basePos, s.tipPos, v);
+                    
+                    // Apply taper (thu nhỏ về phía đuôi)
+                    Vector3 center = Vector3.Lerp(s.basePos, s.tipPos, 0.5f);
+                    pos = Vector3.Lerp(center, pos, widthFactor);
+                    
+                    // Đổi world -> local của mesh object. Mesh object nằm ở gốc world
+                    // (identity) nên bước này không đổi toạ độ, nhưng vẫn an toàn nếu
+                    // object bị parent lại hoặc bị dịch chuyển.
+                    _vertices.Add(meshTransform.InverseTransformPoint(pos));
+                    _uvs.Add(new Vector2(uvX, v));
+                    _colors.Add(gradColor);
+                }
+            }
+            
+            // Generate triangles
+            for (int i = 0; i < count - 1; i++)
+            {
+                for (int j = 0; j < lines - 1; j++)
+                {
+                    int i0 = i * lines + j;
+                    int i1 = i0 + 1;
+                    int i2 = i0 + lines;
+                    int i3 = i2 + 1;
+                    
+                    _triangles.Add(i0);
+                    _triangles.Add(i2);
+                    _triangles.Add(i1);
+                    
+                    _triangles.Add(i1);
+                    _triangles.Add(i2);
+                    _triangles.Add(i3);
+                }
+            }
+            
+            // Apply vào mesh
+            Mesh mesh = _layer.mesh;
+            mesh.Clear();
+            mesh.SetVertices(_vertices);
+            mesh.SetUVs(0, _uvs);
+            mesh.SetColors(_colors);
+            mesh.SetTriangles(_triangles, 0);
+            mesh.RecalculateBounds();
+            
+            // Apply material settings
+            if (_layer.meshRenderer.sharedMaterial != trailMaterial)
+                _layer.meshRenderer.sharedMaterial = trailMaterial;
+            
+            _layer.meshRenderer.GetPropertyBlock(_layer.mpb);
+            if (!string.IsNullOrEmpty(dissolvePropertyName))
+                _layer.mpb.SetFloat(_dissolveId, dissolveValue);
+            _layer.meshRenderer.SetPropertyBlock(_layer.mpb);
+            
+            _layer.meshRenderer.enabled = true;
+        }
+        
+        void HideMesh()
+        {
+            if (_layer != null && _layer.meshRenderer != null)
+                _layer.meshRenderer.enabled = false;
+        }
+        
+        #endregion
+        
+        #region Mesh Object Setup
+        
+        void SetupMeshObject()
+        {
+            string goName = name + "_TrailMesh";
+            
+            // Tìm hoặc tạo GameObject cho mesh
+            Transform existing = transform.Find(goName);
+            if (existing != null)
+            {
+                // Mesh trail luôn ở world space: tách khỏi kiếm/tay để animation vũ khí
+                // không nhân thêm transform (xoay/scale) lên vertex đã là world-space.
+                existing.SetParent(null, false);
+                existing.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                existing.localScale = Vector3.one;
+
+                MeshFilter existingFilter = existing.GetComponent<MeshFilter>();
+                MeshRenderer existingRenderer = existing.GetComponent<MeshRenderer>();
+                if (existingFilter != null && existingRenderer != null)
+                {
+                    _layer = new LayerRuntime
+                    {
+                        go = existing.gameObject,
+                        meshFilter = existingFilter,
+                        meshRenderer = existingRenderer,
+                        mesh = existingFilter.sharedMesh
+                    };
+
+                    if (_layer.mesh == null)
+                    {
+                        _layer.mesh = new Mesh { name = "ProceduralTrailMesh", indexFormat = IndexFormat.UInt32 };
+                        _layer.mesh.MarkDynamic();
+                        existingFilter.sharedMesh = _layer.mesh;
+                    }
+
+                    if (_layer.mpb == null) _layer.mpb = new MaterialPropertyBlock();
+                    return;
+                }
+
+                Destroy(existing.gameObject);
+            }
+            
+            // Tạo mới
+            var go = new GameObject(goName);
+            // Root world space (không parent vào kiếm/tay): vertex được ghi bằng toạ độ
+            // world, nếu parent vào bone thì mesh sẽ bị xoay/scale thêm lần nữa và
+            // trail "bám" theo animation vũ khí thay vì đứng yên trong không gian.
+            go.transform.SetParent(null, false);
+            go.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            go.transform.localScale = Vector3.one;
+            go.layer = gameObject.layer;
+            go.hideFlags = HideFlags.HideInHierarchy;
+            
+            _layer = new LayerRuntime();
+            _layer.go = go;
+            _layer.meshFilter = go.AddComponent<MeshFilter>();
+            _layer.meshRenderer = go.AddComponent<MeshRenderer>();
+            
+            _layer.mesh = new Mesh { name = "ProceduralTrailMesh", indexFormat = IndexFormat.UInt32 };
+            _layer.mesh.MarkDynamic();
+            _layer.meshFilter.sharedMesh = _layer.mesh;
+            
+            _layer.meshRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            _layer.meshRenderer.receiveShadows = false;
+            _layer.meshRenderer.lightProbeUsage = LightProbeUsage.Off;
+            _layer.meshRenderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            _layer.meshRenderer.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
+            _layer.meshRenderer.enabled = false;
+            
+            _layer.mpb = new MaterialPropertyBlock();
+        }
+        
+        void CleanupMeshObject()
+        {
+            if (_layer != null)
+            {
+                if (_layer.mesh != null) Destroy(_layer.mesh);
+                if (_layer.go != null) Destroy(_layer.go);
+                _layer = null;
+            }
+        }
+        
+        void CacheShaderPropertyIds()
+        {
+            if (!string.IsNullOrEmpty(dissolvePropertyName))
+                _dissolveId = Shader.PropertyToID(dissolvePropertyName);
+            _colorId = Shader.PropertyToID("_Color");
+        }
+        
+        #endregion
+        
+        #region Utilities
+        
+        float Now()
+        {
+            return useUnscaledTime ? Time.unscaledTime : Time.time;
+        }
+        
+        #endregion
+        
+        #region Gizmos
+        
+        void OnDrawGizmosSelected()
+        {
+            if (!drawGizmos) return;
+            
+            if (basePoint != null)
+            {
+                Gizmos.color = Color.cyan;
+                Gizmos.DrawWireSphere(basePoint.position, 0.02f);
+            }
+            
+            if (tipPoint != null)
+            {
+                Gizmos.color = Color.yellow;
+                Gizmos.DrawWireSphere(tipPoint.position, 0.02f);
+            }
+            
+            if (basePoint != null && tipPoint != null)
+            {
+                Gizmos.color = Color.white;
+                Gizmos.DrawLine(basePoint.position, tipPoint.position);
+            }
+        }
+        
+        #endregion
+    }
+}

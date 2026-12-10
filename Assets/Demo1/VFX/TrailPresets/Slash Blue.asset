@@ -83,7 +83,10 @@ MonoBehaviour:
     m_ColorSpace: -1
     m_NumColorKeys: 3
     m_NumAlphaKeys: 2
+  startActive: 0
   clearPreviousTrailOnStart: 1
+  continueSamplingAfterStop: 1
+  stopSampleDuration: 0.12
   smoothLowFps: 1
   maximumSmoothedSection: 0.08
   maxIntermediateSections: 8

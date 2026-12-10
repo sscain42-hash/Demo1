@@ -24,6 +24,138 @@ namespace Demo1.VFX.EditorTools
             EditorGUILayout.LabelField(title, EditorStyles.boldLabel);
         }
 
+        // ---------------- Quick Preset Creation
+        static void QuickPresetSection()
+        {
+            EditorGUILayout.Space(10);
+            EditorGUILayout.LabelField("Quick Presets", EditorStyles.boldLabel);
+            EditorGUILayout.HelpBox("Tạo preset nhanh cho các style trail phổ biến.", MessageType.Info);
+            
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button("Glowing Thin Trail"))
+                    CreateGlowingThinTrailPreset();
+                if (GUILayout.Button("Standard Slash"))
+                    CreateStandardSlashPreset();
+            }
+        }
+
+        static void CreateGlowingThinTrailPreset()
+        {
+            var preset = ScriptableObject.CreateInstance<SwordTrailPreset>();
+            preset.name = "GlowingThinTrail";
+            
+            // Cấu hình cho vệt trắng phát sáng mỏng
+            preset.trailLifetime = 0.35f;
+            preset.minimumSectionDistance = 0.01f;
+            preset.sampleInterval = 0f;
+            preset.linesAlongTrail = 2;
+            preset.fadeAlphaOverLifetime = true;
+            preset.alphaOverLifetime = new AnimationCurve(
+                new Keyframe(0f, 1f),
+                new Keyframe(0.3f, 0.8f),
+                new Keyframe(1f, 0f));
+            for (int i = 0; i < preset.alphaOverLifetime.length; i++)
+                preset.alphaOverLifetime.SmoothTangents(i, 0f);
+            
+            // Color gradient: trắng -> trắng xanh nhạt
+            var colorGrad = new Gradient();
+            colorGrad.SetKeys(
+                new[] { 
+                    new GradientColorKey(Color.white, 0f),
+                    new GradientColorKey(new Color(0.8f, 0.9f, 1f), 0.5f),
+                    new GradientColorKey(new Color(0.6f, 0.8f, 1f), 1f)
+                },
+                new[] { 
+                    new GradientAlphaKey(1f, 0f),
+                    new GradientAlphaKey(0.8f, 0.3f),
+                    new GradientAlphaKey(0f, 1f)
+                });
+            preset.colorOverLifetime = colorGrad;
+            
+            preset.clearPreviousTrailOnStart = true;
+            preset.smoothLowFps = true;
+            preset.maximumSmoothedSection = 0.06f;
+            preset.maxIntermediateSections = 6;
+            preset.continueSamplingAfterStop = true;
+            preset.stopSampleDuration = 0.1f;
+            
+            // Material additive
+            preset.trailMaterial = CreateGlowingTrailMaterial();
+            preset.dissolvePropertyName = "";
+            preset.maximumDissolve = 0f;
+            
+            SavePreset(preset, "Assets/Demo1/VFX/TrailPresets/GlowingThinTrail.asset");
+        }
+
+        static void CreateStandardSlashPreset()
+        {
+            var preset = ScriptableObject.CreateInstance<SwordTrailPreset>();
+            preset.name = "StandardSlash";
+            
+            preset.trailLifetime = 0.25f;
+            preset.minimumSectionDistance = 0.015f;
+            preset.sampleInterval = 0f;
+            preset.linesAlongTrail = 3;
+            preset.fadeAlphaOverLifetime = true;
+            preset.alphaOverLifetime = new AnimationCurve(
+                new Keyframe(0f, 1f),
+                new Keyframe(1f, 0f));
+            
+            var colorGrad = new Gradient();
+            colorGrad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+            preset.colorOverLifetime = colorGrad;
+            
+            preset.clearPreviousTrailOnStart = true;
+            preset.smoothLowFps = true;
+            preset.maximumSmoothedSection = 0.08f;
+            preset.maxIntermediateSections = 8;
+            preset.continueSamplingAfterStop = true;
+            preset.stopSampleDuration = 0.12f;
+            
+            preset.trailMaterial = null; // Sử dụng material mặc định
+            preset.dissolvePropertyName = "_Dissolve";
+            preset.maximumDissolve = 0f;
+            
+            SavePreset(preset, "Assets/Demo1/VFX/TrailPresets/StandardSlash.asset");
+        }
+
+        static Material CreateGlowingTrailMaterial()
+        {
+            Shader shader = Shader.Find("Custom/GlowingTrail");
+            if (shader == null) shader = Shader.Find("Mobile/Particles/Additive");
+            if (shader == null) shader = Shader.Find("Particles/Additive");
+            
+            var mat = new Material(shader);
+            mat.color = Color.white;
+            if (mat.HasProperty("_EmissionColor"))
+                mat.SetColor("_EmissionColor", Color.white * 1.5f);
+            if (mat.HasProperty("_EmissionIntensity"))
+                mat.SetFloat("_EmissionIntensity", 1.5f);
+            
+            return mat;
+        }
+
+        static void SavePreset(SwordTrailPreset preset, string path)
+        {
+            if (!AssetDatabase.IsValidFolder("Assets/Demo1/VFX/TrailPresets"))
+            {
+                if (!AssetDatabase.IsValidFolder("Assets/Demo1/VFX"))
+                    AssetDatabase.CreateFolder("Assets", "Demo1");
+                if (!AssetDatabase.IsValidFolder("Assets/Demo1/VFX"))
+                    AssetDatabase.CreateFolder("Assets/Demo1", "VFX");
+                AssetDatabase.CreateFolder("Assets/Demo1/VFX", "TrailPresets");
+            }
+            
+            AssetDatabase.CreateAsset(preset, path);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            Debug.Log($"[SwordTrailPreset] Created preset: {path}");
+            Selection.activeObject = preset;
+        }
+
         public override void OnInspectorGUI()
         {
             var t = (SwordMeshTrail)target;
@@ -56,6 +188,9 @@ namespace Demo1.VFX.EditorTools
             }
             serializedObject.Update();
 
+            // ---------------- Quick Presets
+            QuickPresetSection();
+
             // ---------------- Trail
             Section("Trail");
             P("trailMaterial");
@@ -71,6 +206,12 @@ namespace Demo1.VFX.EditorTools
             P("startActive");
             P("clearPreviousTrailOnStart");
             P("useUnscaledTime");
+
+            // ---------------- Stop
+            Section("Stop");
+            P("continueSamplingAfterStop");
+            using (new EditorGUI.DisabledScope(!t.continueSamplingAfterStop))
+                P("stopSampleDuration");
 
             // ---------------- Low FPS
             Section("Low FPS Curve Smoothing");
@@ -157,6 +298,19 @@ namespace Demo1.VFX.EditorTools
             Undo.RegisterCreatedObjectUndo(go, "Create " + name);
             go.transform.SetParent(parent, false);
             return go.transform;
+        }
+
+        // ---------------- Menu Items
+        [MenuItem("Tools/Combat/Create Glowing Thin Trail Preset")]
+        static void MenuCreateGlowingThinTrail()
+        {
+            CreateGlowingThinTrailPreset();
+        }
+
+        [MenuItem("Tools/Combat/Create Standard Slash Preset")]
+        static void MenuCreateStandardSlash()
+        {
+            CreateStandardSlashPreset();
         }
     }
 }

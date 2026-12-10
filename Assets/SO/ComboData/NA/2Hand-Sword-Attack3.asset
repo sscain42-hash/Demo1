@@ -133,3 +133,8 @@ MonoBehaviour:
   useScreenShake: 1
   shakeForce: 0.04
   enableCameraZoom: 0
+  isGroundLocked: 1
+  allowAirTransition: 0
+  launchVelocityThreshold: 8
+  stepDownHeightThreshold: 2
+  fallHeightThreshold: 0.8

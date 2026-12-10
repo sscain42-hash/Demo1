@@ -45,7 +45,7 @@ MonoBehaviour:
     hitBoxOffset: {x: 0, y: 1, z: 1.5}
     targetLayer:
       serializedVersion: 2
-      m_Bits: 0
+      m_Bits: 64
     eventEffects: []
     eventTriggered: 1
   - actionName: DashCancel
@@ -116,3 +116,8 @@ MonoBehaviour:
   useScreenShake: 1
   shakeForce: 0.04
   enableCameraZoom: 0
+  isGroundLocked: 1
+  allowAirTransition: 0
+  launchVelocityThreshold: 8
+  stepDownHeightThreshold: 2
+  fallHeightThreshold: 0.8

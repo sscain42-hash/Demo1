@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Demo1.VFX.SwordTrailPreset
   trailMaterial: {fileID: 2100000, guid: 64305bf4469404345a2c05af07941a23, type: 2}
   dissolvePropertyName: _Dissolve
-  maximumDissolve: 0.541
-  trailLifetime: 0.3
+  maximumDissolve: 0.5
+  trailLifetime: 0.4
   minimumSectionDistance: 0.015
-  sampleInterval: 0.01
-  linesAlongTrail: 3
+  sampleInterval: 0
+  linesAlongTrail: 6
   fadeAlphaOverLifetime: 1
   alphaOverLifetime:
     serializedVersion: 2
@@ -85,6 +85,8 @@ MonoBehaviour:
     m_NumAlphaKeys: 2
   startActive: 0
   clearPreviousTrailOnStart: 1
+  continueSamplingAfterStop: 1
+  stopSampleDuration: 0.12
   smoothLowFps: 1
   maximumSmoothedSection: 0.08
-  maxIntermediateSections: 32
+  maxIntermediateSections: 8

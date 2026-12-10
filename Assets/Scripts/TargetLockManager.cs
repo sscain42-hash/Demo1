@@ -4,20 +4,21 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// Smart Target Lock-on (kiểu kết hợp soft-lock + manual toggle/cycle).
+/// Target Lock-on kiểu Risk of Rain 2 — vùng quét hình tròn tâm CROSSHAIR (screen-space).
 ///
-/// - AUTO SOFT-LOCK: luôn quét ứng viên trong lockRadius, chọn theo weighted score
-///   (gần tâm màn hình + gần player + đang tấn công + trong tầm đánh).
-/// - HYSTERESIS: target mới phải thắng target hiện tại đủ retargetMargin mới bị đổi
-///   → không bị giật lock qua lại.
-/// - TOGGLE: phím toggleLockKey / Middle Mouse → bật/tắt toàn bộ lock-on.
-/// - CYCLE: phím cycleTargetKey → nhảy sang ứng viên điểm cao kế tiếp.
-/// - Mất lock khi target chết / inactive / vượt loseLockRadius.
+/// - SCAN REGION: chỉ những object nằm trong vòng tròn tâm màn hình
+///   (bán kính = scanRadiusViewport × chiều cao màn hình) mới được lock.
+///   UI (TargetScanCrosshairUI) vẽ vòng tròn này + crosshair "[o]".
+/// - AUTO LOCK: quét mỗi scanInterval, chọn mục tiêu gần tâm crosshair nhất
+///   (tie-break: khoảng cách world). Hysteresis chống giật lock.
+/// - Mất lock khi không còn object nào trong vùng quét / target chết / vượt loseLockRadius.
+/// - TOGGLE: phím toggleLockKey / Middle Mouse → bật/tắt lock-on.
+/// - CYCLE: phím cycleTargetKey → nhảy sang ứng viên kế tiếp trong vùng quét.
 /// </summary>
 public class TargetLockManager : MonoBehaviour
 {
     // ═══════════════════════════════════════════════════════════
-    // PUBLIC API (giữ tương thích với code cũ)
+    // PUBLIC API
     // ═══════════════════════════════════════════════════════════
     private GameObject _currentTarget;
     public GameObject CurrentTarget => _currentTarget;
@@ -28,35 +29,41 @@ public class TargetLockManager : MonoBehaviour
     public event Action OnTargetUnlocked;
 
     // ═══════════════════════════════════════════════════════════
-    // DETECTION
+    // SCAN REGION (screen-space, tâm = crosshair)
+    // ═══════════════════════════════════════════════════════════
+    [Header("=== Scan Region (tâm crosshair) ===")]
+    [Tooltip("Bán kính vùng quét tính theo tỉ lệ chiều cao màn hình. 0.15 = 15% chiều cao màn hình")]
+    [SerializeField, Range(0.02f, 0.5f)] private float scanRadiusViewport = 0.15f;
+
+    /// <summary>Bán kính vùng quét (fraction of screen height) — cho UI vẽ vòng tròn.</summary>
+    public float ScanRadiusViewport => scanRadiusViewport;
+
+    /// <summary>Số object hợp lệ đang nằm trong vùng quét ở lần scan gần nhất.</summary>
+    public int ScanHitCount => _scanHitCount;
+    public bool HasScanCandidate => _scanHitCount > 0;
+
+    // ═══════════════════════════════════════════════════════════
+    // DETECTION (world-space acquisition range)
     // ═══════════════════════════════════════════════════════════
     [Header("=== Detection ===")]
     [Tooltip("Layer chứa mục tiêu. Để 0 = tự động dùng layer 'Enemy'")]
     [SerializeField] private LayerMask targetLayer = 0;
 
-    [Tooltip("Bán kính tìm mục tiêu để lock")]
+    [Tooltip("Tầm acquire tối đa (world) — ứng viên phải nằm trong bán kính này VÀ trong vòng quét crosshair")]
     [SerializeField] private float lockRadius = 15f;
 
-    [Tooltip("Mất lock nếu target xa hơn giá trị này")]
+    [Tooltip("Mất lock nếu target xa hơn giá trị này (world)")]
     [SerializeField] private float loseLockRadius = 22f;
-
-    [Tooltip("Khoảng cách coi như 'trong tầm đánh' → cộng điểm ưu tiên")]
-    [SerializeField] private float attackRange = 3.5f;
 
     [Tooltip("Chu kỳ quét lại mục tiêu (giây)")]
     [SerializeField] private float scanInterval = 0.08f;
 
     // ═══════════════════════════════════════════════════════════
-    // SCORING WEIGHTS
+    // HYSTERESIS
     // ═══════════════════════════════════════════════════════════
-    [Header("=== Target Scoring ===")]
-    [Range(0f, 2f)] [SerializeField] private float weightScreenCenter = 1f;
-    [Range(0f, 2f)] [SerializeField] private float weightDistance = 0.6f;
-    [Range(0f, 2f)] [SerializeField] private float weightThreat = 0.8f;
-    [Range(0f, 2f)] [SerializeField] private float weightInRange = 0.5f;
-
-    [Tooltip("Điểm chênh lệch tối thiểu để tự đổi sang target mới (chống giật lock)")]
-    [SerializeField] private float retargetMargin = 0.15f;
+    [Header("=== Retarget ===")]
+    [Tooltip("Target mới phải gần tâm crosshair hơn target hiện tại X% bán kính mới bị đổi (chống giật lock)")]
+    [Range(0f, 1f)] [SerializeField] private float retargetMargin = 0.15f;
 
     // ═══════════════════════════════════════════════════════════
     // INPUT
@@ -81,6 +88,7 @@ public class TargetLockManager : MonoBehaviour
     private float _scanTimer;
     private Camera _cam;
     private LayerMask _effectiveLayer;
+    private int _scanHitCount;
 
     private readonly Collider[] _hitBuffer = new Collider[32];
     private readonly List<ScoredTarget> _candidates = new List<ScoredTarget>(32);
@@ -88,8 +96,8 @@ public class TargetLockManager : MonoBehaviour
     private struct ScoredTarget
     {
         public GameObject root;
-        public float score;
-        public float distance;
+        public float screenDistPx; // khoảng cách tới tâm crosshair (pixel)
+        public float worldDist;    // tie-break
     }
 
     // ═══════════════════════════════════════════════════════════
@@ -146,12 +154,13 @@ public class TargetLockManager : MonoBehaviour
     }
 
     // ═══════════════════════════════════════════════════════════
-    // CORE LOGIC
+    // CORE LOGIC — scan region tâm crosshair
     // ═══════════════════════════════════════════════════════════
     private void UpdateLock(bool forceAcquire = false)
     {
         if (!IsLockingEnabled || _userSuspended)
         {
+            _scanHitCount = 0;
             if (IsLocked) Unlock();
             return;
         }
@@ -163,17 +172,18 @@ public class TargetLockManager : MonoBehaviour
             return;
         }
 
-        // 2. Quét ứng viên
-        GatherCandidates();
+        // 2. Quét ứng viên trong vòng crosshair
+        GatherScanCandidates();
+
         if (_candidates.Count == 0)
         {
-            // Không còn ai trong tầm → giữ lock nếu chưa quá loseLockRadius (đã check ở trên)
-            if (!IsLocked) return;
-            // vẫn giữ target cũ, hysteresis sẽ xử lý
+            // RoR2-style: không còn object nào trong vùng quét → mất lock
+            if (IsLocked) SetTarget(null);
             return;
         }
 
-        _candidates.Sort((a, b) => b.score.CompareTo(a.score));
+        // 3. Gần tâm crosshair nhất là best (worldDist chỉ là tie-break)
+        _candidates.Sort(CompareCandidates);
         var best = _candidates[0];
 
         if (!IsLocked)
@@ -182,21 +192,21 @@ public class TargetLockManager : MonoBehaviour
             return;
         }
 
-        // 3. Hysteresis — chỉ đổi khi target mới thắng đủ margin
+        // 4. Hysteresis — chỉ đổi khi target mới gần tâm hơn đủ margin
         if (best.root != _currentTarget)
         {
-            float currentScore = ScoreOf(_currentTarget);
-            if (best.score > currentScore + retargetMargin)
+            float marginPx = retargetMargin * ScanRadiusPx();
+            if (best.screenDistPx < ScreenDistPxOf(_currentTarget) - marginPx)
                 SetTarget(best.root);
         }
     }
 
     private void CycleTarget()
     {
-        GatherCandidates();
+        GatherScanCandidates();
         if (_candidates.Count == 0) return;
 
-        _candidates.Sort((a, b) => b.score.CompareTo(a.score));
+        _candidates.Sort(CompareCandidates);
 
         int currentIndex = -1;
         for (int i = 0; i < _candidates.Count; i++)
@@ -204,7 +214,6 @@ public class TargetLockManager : MonoBehaviour
             if (_candidates[i].root == _currentTarget) { currentIndex = i; break; }
         }
 
-        // Chưa lock hoặc lock target không nằm trong list → lấy best
         int nextIndex = (currentIndex + 1) % _candidates.Count;
         if (nextIndex == currentIndex && _candidates.Count > 1)
             nextIndex = (nextIndex + 1) % _candidates.Count;
@@ -212,27 +221,24 @@ public class TargetLockManager : MonoBehaviour
         SetTarget(_candidates[nextIndex].root);
     }
 
-    // ═══════════════════════════════════════════════════════════
-    // TARGET VALIDITY & SCORING
-    // ═══════════════════════════════════════════════════════════
-    private bool IsValidTarget(GameObject target)
+    private static int CompareCandidates(ScoredTarget a, ScoredTarget b)
     {
-        if (target == null || !target.activeInHierarchy) return false;
-
-        // Chết rồi (Health về 0) → invalid
-        var actor = target.GetComponent<CharacterActor>();
-        if (actor != null && actor.Health != null && actor.Health.CurrentValue <= 0)
-            return false;
-
-        float dist = Vector3.Distance(transform.position, target.transform.position);
-        return dist <= loseLockRadius;
+        int c = a.screenDistPx.CompareTo(b.screenDistPx);
+        return c != 0 ? c : a.worldDist.CompareTo(b.worldDist);
     }
 
-    private void GatherCandidates()
+    // ═══════════════════════════════════════════════════════════
+    // SCAN — physics overlap (world range) + screen-space filter (vòng crosshair)
+    // ═══════════════════════════════════════════════════════════
+    private void GatherScanCandidates()
     {
         _candidates.Clear();
+        _scanHitCount = 0;
+
+        if (_cam == null) return;
 
         Vector3 origin = transform.position;
+        float radiusPx = ScanRadiusPx();
         int count = Physics.OverlapSphereNonAlloc(origin, lockRadius, _hitBuffer, _effectiveLayer);
 
         for (int i = 0; i < count; i++)
@@ -258,65 +264,58 @@ public class TargetLockManager : MonoBehaviour
                 if (_candidates[j].root == root) { dup = true; break; }
             if (dup) continue;
 
-            float dist = Vector3.Distance(origin, root.transform.position);
+            float worldDist = Vector3.Distance(origin, root.transform.position);
+
+            // 🔥 SCREEN-SPACE FILTER — chỉ nhận object trong vòng tròn tâm crosshair
+            float screenDist = ScreenDistPxOf(root);
+            if (screenDist < 0f || screenDist > radiusPx) continue;
+
             _candidates.Add(new ScoredTarget
             {
                 root = root,
-                distance = dist,
-                score = ScoreTarget(root, root.transform.position, dist)
+                screenDistPx = screenDist,
+                worldDist = worldDist
             });
         }
+
+        _scanHitCount = _candidates.Count;
     }
 
-    private float ScoreTarget(GameObject root, Vector3 targetPos, float distance)
+    /// <summary>
+    /// Khoảng cách pixel từ tâm màn hình (crosshair) tới target.
+    /// Trả về -1 nếu target ở sau camera / không project được.
+    /// </summary>
+    private float ScreenDistPxOf(GameObject target)
     {
-        float score = 0f;
+        if (_cam == null || target == null) return -1f;
 
-        // 1. Gần tâm màn hình (camera-forward alignment)
-        if (weightScreenCenter > 0f)
-        {
-            float screenScore = 0f;
-            if (_cam != null)
-            {
-                Vector3 vp = _cam.WorldToViewportPoint(targetPos + Vector3.up * 1f);
-                if (vp.z > 0f) // đang ở trước camera
-                {
-                    float dx = vp.x - 0.5f;
-                    float dy = vp.y - 0.5f;
-                    float centerDist = Mathf.Sqrt(dx * dx + dy * dy);
-                    screenScore = Mathf.Clamp01(1f - centerDist / 0.6f);
-                }
-            }
-            score += weightScreenCenter * screenScore;
-        }
+        Vector3 vp = _cam.WorldToViewportPoint(target.transform.position + Vector3.up * 1f);
+        if (vp.z <= 0f) return -1f; // sau lưng camera
 
-        // 2. Khoảng cách — gần hơn điểm cao hơn
-        if (weightDistance > 0f)
-            score += weightDistance * Mathf.Clamp01(1f - distance / lockRadius);
-
-        // 3. Threat — địch đang trong combo attack được ưu tiên
-        if (weightThreat > 0f && IsThreatening(root))
-            score += weightThreat;
-
-        // 4. Trong tầm đánh
-        if (weightInRange > 0f && distance <= attackRange)
-            score += weightInRange;
-
-        return score;
+        float dx = (vp.x - 0.5f) * Screen.width;
+        float dy = (vp.y - 0.5f) * Screen.height;
+        return Mathf.Sqrt(dx * dx + dy * dy);
     }
 
-    /// <summary>Địch đang thực hiện combo attack → được ưu tiên lock.</summary>
-    private bool IsThreatening(GameObject root)
+    private float ScanRadiusPx()
     {
-        var enemyAttack = root.GetComponentInParent<EnemyAttack>();
-        return enemyAttack != null && enemyAttack.IsAttacking;
+        return scanRadiusViewport * Screen.height;
     }
 
-    private float ScoreOf(GameObject target)
+    // ═══════════════════════════════════════════════════════════
+    // TARGET VALIDITY
+    // ═══════════════════════════════════════════════════════════
+    private bool IsValidTarget(GameObject target)
     {
-        if (target == null) return 0f;
+        if (target == null || !target.activeInHierarchy) return false;
+
+        // Chết rồi (Health về 0) → invalid
+        var actor = target.GetComponent<CharacterActor>();
+        if (actor != null && actor.Health != null && actor.Health.CurrentValue <= 0)
+            return false;
+
         float dist = Vector3.Distance(transform.position, target.transform.position);
-        return ScoreTarget(target, target.transform.position, dist);
+        return dist <= loseLockRadius;
     }
 
     // ═══════════════════════════════════════════════════════════
@@ -360,10 +359,14 @@ public class TargetLockManager : MonoBehaviour
 #if UNITY_EDITOR
     private void OnDrawGizmosSelected()
     {
+        // World-space acquisition range
         Gizmos.color = new Color(0.2f, 0.8f, 1f, 0.4f);
         Gizmos.DrawWireSphere(transform.position, lockRadius);
         Gizmos.color = new Color(1f, 0.4f, 0.2f, 0.25f);
         Gizmos.DrawWireSphere(transform.position, loseLockRadius);
+
+        // Ghi chú: scan region thật là vòng tròn SCREEN-SPACE tâm crosshair
+        // — xem trực quan qua TargetScanCrosshairUI trong Play mode.
     }
 #endif
 }
