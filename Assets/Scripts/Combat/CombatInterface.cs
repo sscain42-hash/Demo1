@@ -7,6 +7,8 @@ public interface ICombatActor
     Transform Model { get; }
     CharacterEffect Effect { get; }
     bool IsPlayer { get; }
+    /// <summary>Hướng di chuyển mong muốn (theo input); không có input thì trả về hướng mặt.</summary>
+    Vector3 GetLookDirection();
 }
 
 public interface IDamageDealer

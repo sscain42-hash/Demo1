@@ -121,8 +121,65 @@ and `ScreenShakeManager` rather than ad-hoc coroutines.
    directives consistent, and state explicitly what still needs an Editor
    playtest.
 3. Don't trust a `dotnet build` of the root Unity-generated `.csproj` files as a
-   correctness signal; they are regenerated and stale. `Demo1.PlayModeTests.csproj`
-   exists but `Assets/Tests` is currently empty.
+   correctness signal; they are regenerated and stale.
+4. Tests: `Assets/Tests/EditMode/` (`Demo1.Tests.EditMode.asmdef` +
+   `TrailSplineMathTests.cs`) covers `TrailSplineMath`. Run with
+   `node Tools/UnityMcp/invoke-unity-mcp.mjs tests-run` and
+   `{ testMode: "EditMode", testClass: "TrailSplineMathTests" }` — save dirty
+   scenes first or the run aborts. Game code lives in `Assembly-CSharp`
+   (no `.asmdef` in `Assets/Scripts`), so a test asmdef cannot reference it;
+   pure math is extracted into `Assets/Scripts/Trail/Math/` (asmdef
+   `Demo1.VFX.TrailMath`) instead of adding asmdefs to the whole game.
 4. A compile-clean change is not a behaviour check: for combat changes, report
    which scene/prefab to open and what to press (state transitions, combo
    windows, parry timing) so the user can validate in Play mode.
+
+## Unity MCP via CLI — fast path
+
+Measured 2026-12-10: raw POST to the plugin = 5–21 ms, but
+`unity-mcp-cli run-tool` costs 0.45–0.64 s warm (cold start per call: spawn node
++ load bundle + read config/credential + probe), spikes to ~2 s when the Editor
+is unfocused/busy, ~17 s when a call hits a domain reload mid-flight; the first
+`csharp-exec` after a reload takes ~5 s (Roslyn load). See
+`Tools/UnityMcp/README.md` for details.
+
+Rules:
+
+- Use the in-project fast wrapper instead of `unity-mcp-cli.cmd`:
+  `node Tools/UnityMcp/invoke-unity-mcp.mjs <tool> ...` (POSTs straight to the
+  plugin HTTP API on localhost:26560; host/token read from
+  `UserSettings/AI-Game-Developer-Config.json`). Invoke node directly — the
+  `.cmd` shim adds ~70 ms per call.
+- After editing `.cs` / refreshing assets, wait with
+  `node Tools/UnityMcp/invoke-unity-mcp.mjs --wait-ready 120` (polls
+  `isCompiling` every 250 ms over raw HTTP) — never blind `Start-Sleep` 6–10 s.
+- Batch several calls into one shell invocation (each shell spawn costs ~1 s);
+  prefer `rql-query` for reads and fold `csharp-exec` work into few large
+  snippets (Roslyn compiles per call).
+- Never auto-retry a mutating tool whose connection dropped mid-call; retry is
+  automatic only for read-only tools (or pass `--idempotent`).
+- Play-mode MCP tests need frames to advance while the Editor is unfocused:
+  `PlayerSettings.runInBackground = true` is already set in this project —
+  keep it unless build requirements change.
+- Footstep AnimationEvents (`FootL`/`FootR` in run clips) are received by
+  `Assets/Scripts/Animation/FootstepAnimationEvents.cs` on Player/Enemy — do
+  not delete the clip events and do not add a second receiver.
+
+## Sword trail smoothing
+
+`ProceduralSwordTrail.smoothingMode` defaults to `CatmullRom`. A
+`CubicBezierVelocity` mode (Hermite tangents from measured blade velocity,
+SlashForge/Unity-staff style) is implemented and selectable in the inspector,
+but is **not** the default. After the Hermite basis bug was fixed
+(`h00/h10/h01/h11`; the older coefficients returned `p0` at `t=1`) the
+deterministic benchmark (120° arc, radius 0.5 m, 4/5/8/12/60 samples) shows both
+modes within 0.7 % of the ideal arc length with zero radial overshoot.
+Catmull-Rom still wins on turn angle at sparse sampling (11.7° vs 13.6° max
+turn at 5 samples) because measured velocity tangents lag the chord and get
+damped by `ClampTangent`. Tiny motions are already rejected before smoothing by
+`minSampleDistance` (0.015 m, base or tip) — do not add a second filter inside
+`GenerateSmoothedSamples`; inject-testing `_rawSamples` directly bypasses that
+guard and produces false "distortion" results. Note the second Normal hit
+currently maps to `2Hand-Sword-Attack4` (vertical chop) in `NewComboSequence`,
+which is why its ribbon looks small edge-on from the gameplay camera —
+smoothing cannot fix that; it is a combo/animation choice.

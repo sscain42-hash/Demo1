@@ -12,7 +12,7 @@ public class ActionWindow
     [SerializeField] public bool enableVFX;
     [SerializeField] public TransformData vfxTransform = TransformData.Default;
 
-    [Header("Movement Step (theo hướng crosshair)")]
+    [Header("Movement Step (theo hướng input, không input thì hướng mặt)")]
     public Vector3 targetDistance;
 
     [Header("HitBox Settings (OverlapBox)")]

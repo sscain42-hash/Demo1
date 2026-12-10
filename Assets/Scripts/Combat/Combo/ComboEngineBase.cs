@@ -325,8 +325,9 @@ public abstract class ComboEngineBase
 
         if (easedDelta <= 0f) return Vector3.zero;
 
-        // Mọi Step đều lướt theo hướng camera (RoR2 style), giữ nguyên trục Y.
-        Vector3 fallback = GetCameraForward();
+        // Step lướt theo hướng input (camera-relative); không có input thì lao
+        // thẳng về phía trước mặt nhân vật. Giữ nguyên trục Y.
+        Vector3 fallback = Actor.GetLookDirection();
 
         Vector3 aimDirection;
         if (!TryGetStepOverrideDirection(window, out aimDirection))
@@ -493,21 +494,6 @@ public abstract class ComboEngineBase
     // =========================================================
 
     protected virtual Transform GetSwordTransform() => null;
-
-    private Vector3 GetDefaultForward()
-    {
-        if (Actor == null || Actor.Transform == null) return Vector3.forward;
-        return Actor.Transform.forward;
-    }
-
-    private Camera _mainCam;
-
-    private Vector3 GetCameraForward()
-    {
-        if (_mainCam == null) _mainCam = Camera.main;
-        if (_mainCam != null) return _mainCam.transform.forward;
-        return GetDefaultForward();
-    }
 
     private static float SmoothStep(float t)
     {

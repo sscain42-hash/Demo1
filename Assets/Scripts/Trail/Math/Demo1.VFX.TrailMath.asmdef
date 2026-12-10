@@ -1,0 +1,14 @@
+{
+    "name": "Demo1.VFX.TrailMath",
+    "rootNamespace": "Demo1.VFX",
+    "references": [],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

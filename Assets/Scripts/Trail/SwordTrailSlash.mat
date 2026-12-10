@@ -38,7 +38,7 @@ Material:
     - _BodyCenterPower: 0.2
     - _BodyIntensity: 1.12
     - _BodyOpacity: 1
-    - _Cull: 1
+    - _Cull: 0
     - _Dissolve: 0
     - _DistortionScroll: 1.2
     - _DistortionStrength: 0.0692

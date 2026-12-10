@@ -72,6 +72,9 @@ namespace Demo1.VFX.EditorTools
             P("enableSmoothing");
             using (new EditorGUI.DisabledScope(!trail.enableSmoothing))
             {
+                P("smoothingMode");
+                if (trail.smoothingMode == ProceduralSwordTrail.SmoothingMode.CubicBezierVelocity)
+                    P("bezierTension");
                 P("inputSmoothing");
                 P("maxSmoothedDistance");
                 P("maxIntermediatePoints");
@@ -155,6 +158,8 @@ namespace Demo1.VFX.EditorTools
             preset.linesAcrossTrail = 2;
             
             preset.enableSmoothing = true;
+            preset.smoothingMode = ProceduralSwordTrail.SmoothingMode.CatmullRom;
+            preset.bezierTension = 0.7f;
             preset.maxSmoothedDistance = 0.05f;
             preset.maxIntermediatePoints = 6;
             
@@ -207,6 +212,8 @@ namespace Demo1.VFX.EditorTools
             preset.linesAcrossTrail = 3;
             
             preset.enableSmoothing = true;
+            preset.smoothingMode = ProceduralSwordTrail.SmoothingMode.CatmullRom;
+            preset.bezierTension = 0.7f;
             preset.maxSmoothedDistance = 0.08f;
             preset.maxIntermediatePoints = 8;
             
@@ -246,6 +253,8 @@ namespace Demo1.VFX.EditorTools
             preset.linesAcrossTrail = 4;
             
             preset.enableSmoothing = true;
+            preset.smoothingMode = ProceduralSwordTrail.SmoothingMode.CatmullRom;
+            preset.bezierTension = 0.7f;
             preset.maxSmoothedDistance = 0.1f;
             preset.maxIntermediatePoints = 10;
             

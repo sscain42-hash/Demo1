@@ -26,12 +26,23 @@ namespace Demo1.VFX
         #region Enums & State
         
         public enum State { Idle, Emitting, Fading }
+
+        /// <summary>Cách nội suy giữa 2 sample gốc khi làm mượt đường cong trail.</summary>
+        public enum SmoothingMode
+        {
+            /// <summary>Centripetal Catmull-Rom suy tangent từ điểm lân cận (cách cũ).</summary>
+            CatmullRom = 0,
+            /// <summary>Cubic Bézier/Hermite: tangent suy từ vận tốc thật của kiếm tại 2 đầu đoạn.</summary>
+            CubicBezierVelocity = 1
+        }
         
         /// <summary>Sample một vị trí trên vũ khí tại thời điểm cụ thể.</summary>
         struct Sample
         {
             public Vector3 basePos;  // Vị trí gốc (gần chuôi)
             public Vector3 tipPos;   // Vị trí mũi
+            public Vector3 baseVel;  // Vận tốc gốc kiếm tại thời điểm sample (tangent cho Bézier)
+            public Vector3 tipVel;   // Vận tốc mũi kiếm tại thời điểm sample (tangent cho Bézier)
             public float time;       // Thời gian khi sample được ghi
             public float speed;      // Tốc độ tại thời điểm sample (dùng cho UV arc-length)
         }
@@ -81,6 +92,12 @@ namespace Demo1.VFX
         [Header("Smoothing & Curvature")]
         [Tooltip("Bật làm mượt đường cong khi FPS thấp hoặc di chuyển nhanh.")]
         public bool enableSmoothing = true;
+
+        [Tooltip("CatmullRom (mặc định): tangent suy từ điểm lân cận — đã test ổn định ở sample rate hiện tại. CubicBezierVelocity: tangent suy từ vận tốc thật của kiếm; chỉ nên dùng khi sample rất dày (vận tốc backwards-diff ở sample thưa gây overshoot khỏi quỹ đạo kiếm).")]
+        public SmoothingMode smoothingMode = SmoothingMode.CatmullRom;
+
+        [Range(0.1f, 2f), Tooltip("Hệ số nhân tangent Bézier (1 = đúng vận tốc đo được). Cao hơn = cong/bám vận tốc mạnh hơn nhưng dễ overshoot; tự động giảm khi kiếm đảo hướng đột ngột.")]
+        public float bezierTension = 0.7f;
         
         [Range(0f, 0.95f), Tooltip("Lọc thấp vị trí input trước khi ghi sample (0 = tắt). Cao hơn giúp khử rung tay/động tác nhỏ, cung tròn đẹp hơn nhưng trail bám chậm hơn một chút.")]
         public float inputSmoothing = 0.5f;
@@ -200,6 +217,7 @@ namespace Demo1.VFX
             lifetime = Mathf.Max(0.01f, lifetime);
             minSampleDistance = Mathf.Max(0f, minSampleDistance);
             inputSmoothing = Mathf.Clamp(inputSmoothing, 0f, 0.95f);
+            bezierTension = Mathf.Clamp(bezierTension, 0.1f, 2f);
             maxSmoothedDistance = Mathf.Max(0.01f, maxSmoothedDistance);
             linesAcrossTrail = Mathf.Clamp(linesAcrossTrail, 2, 16);
             maxIntermediatePoints = Mathf.Clamp(maxIntermediatePoints, 0, 32);
@@ -400,13 +418,19 @@ namespace Demo1.VFX
                 if (dist < minSampleDistance) return;
             }
             
-            // Tính tốc độ (dùng cho UV arc-length)
+            // Tính tốc độ + vận tốc vector (dùng cho UV arc-length và tangent Bézier)
             float speed = 0f;
+            Vector3 baseVel = Vector3.zero;
+            Vector3 tipVel = Vector3.zero;
             if (_hasLastSample)
             {
                 float dt = now - _lastSampleTime;
                 if (dt > 0.0001f)
-                    speed = Vector3.Distance(currentTip, _lastTipPos) / dt;
+                {
+                    baseVel = (currentBase - _lastBasePos) / dt;
+                    tipVel = (currentTip - _lastTipPos) / dt;
+                    speed = tipVel.magnitude;
+                }
             }
             
             // Thêm sample
@@ -414,6 +438,8 @@ namespace Demo1.VFX
             {
                 basePos = currentBase,
                 tipPos = currentTip,
+                baseVel = baseVel,
+                tipVel = tipVel,
                 time = now,
                 speed = speed
             });
@@ -451,22 +477,53 @@ namespace Demo1.VFX
                 return;
             }
             
-            // Catmull-Rom nội suy từng đoạn giữa 2 sample gốc
+            bool useBezierVelocity = enableSmoothing
+                && smoothingMode == SmoothingMode.CubicBezierVelocity;
+
+            // Nội suy từng đoạn giữa 2 sample gốc (Catmull-Rom hoặc cubic Bézier theo vận tốc)
             for (int i = 0; i < count - 1; i++)
             {
                 Sample p0 = _rawSamples[Mathf.Max(i - 1, 0)];
                 Sample p1 = _rawSamples[i];
                 Sample p2 = _rawSamples[i + 1];
                 Sample p3 = _rawSamples[Mathf.Min(i + 2, count - 1)];
+
+                float segDt = Mathf.Max(p2.time - p1.time, 0.0001f);
+                Vector3 mBase0 = Vector3.zero, mBase1 = Vector3.zero;
+                Vector3 mTip0 = Vector3.zero, mTip1 = Vector3.zero;
+                float approxLen = Vector3.Distance(p1.tipPos, p2.tipPos);
+
+                if (useBezierVelocity)
+                {
+                    float tension = bezierTension;
+
+                    // Kiếm đảo hướng đột ngột (góc rẽ > 120°): giảm tension để ribbon
+                    // không bị gấp/overshoot thành loop chồng lên nhau.
+                    Vector3 prevDir = p1.tipPos - p0.tipPos;
+                    Vector3 segDir = p2.tipPos - p1.tipPos;
+                    if (prevDir.sqrMagnitude > 1e-8f && segDir.sqrMagnitude > 1e-8f)
+                    {
+                        float turnAngle = Vector3.Angle(prevDir, segDir);
+                        if (turnAngle > 120f)
+                            tension *= Mathf.Lerp(1f, 0.35f, Mathf.Clamp01((turnAngle - 120f) / 60f));
+                    }
+
+                    mTip0 = TrailSplineMath.ClampTangent(p1.tipVel * (segDt * tension), p1.tipPos, p2.tipPos);
+                    mTip1 = TrailSplineMath.ClampTangent(p2.tipVel * (segDt * tension), p1.tipPos, p2.tipPos);
+                    mBase0 = TrailSplineMath.ClampTangent(p1.baseVel * (segDt * tension), p1.basePos, p2.basePos);
+                    mBase1 = TrailSplineMath.ClampTangent(p2.baseVel * (segDt * tension), p1.basePos, p2.basePos);
+
+                    approxLen = Mathf.Max(approxLen,
+                        TrailSplineMath.CubicBezierApproxLength(p1.tipPos, p2.tipPos, mTip0, mTip1));
+                }
                 
                 // Chia đoạn theo khoảng cách để ring phân bố đều (không dồn cục)
-                float dist = Vector3.Distance(p1.tipPos, p2.tipPos);
                 int subdivisions = 1;
                 
                 if (enableSmoothing && maxSmoothedDistance > 0f)
                 {
                     subdivisions = Mathf.Clamp(
-                        Mathf.CeilToInt(dist / maxSmoothedDistance),
+                        Mathf.CeilToInt(approxLen / maxSmoothedDistance),
                         1, maxIntermediatePoints + 1);
                 }
                 
@@ -477,8 +534,17 @@ namespace Demo1.VFX
                 {
                     float t = (float)step / subdivisions;
                     
-                    Vector3 smoothBase = CatmullRom(p0.basePos, p1.basePos, p2.basePos, p3.basePos, t);
-                    Vector3 smoothTip = CatmullRom(p0.tipPos, p1.tipPos, p2.tipPos, p3.tipPos, t);
+                    Vector3 smoothBase, smoothTip;
+                    if (useBezierVelocity)
+                    {
+                        smoothBase = TrailSplineMath.CubicHermite(p1.basePos, p2.basePos, mBase0, mBase1, t);
+                        smoothTip = TrailSplineMath.CubicHermite(p1.tipPos, p2.tipPos, mTip0, mTip1, t);
+                    }
+                    else
+                    {
+                        smoothBase = TrailSplineMath.CatmullRom(p0.basePos, p1.basePos, p2.basePos, p3.basePos, t);
+                        smoothTip = TrailSplineMath.CatmullRom(p0.tipPos, p1.tipPos, p2.tipPos, p3.tipPos, t);
+                    }
                     
                     // Reconstruct hướng base->tip để giữ đúng độ dài lưỡi
                     Vector3 dir = smoothTip - smoothBase;
@@ -518,33 +584,8 @@ namespace Demo1.VFX
             });
         }
         
-        /// <summary>
-        /// Catmull-Rom centripetal (alpha = 0.5): tránh overshoot/loop khi sample
-        /// không đều nhau, cho đường cung tròn đẹp thay vì gợn sóng.
-        /// </summary>
-        static Vector3 CatmullRom(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, float t)
-        {
-            float d01 = Mathf.Pow(Mathf.Max(Vector3.Distance(p0, p1), 1e-4f), 0.5f);
-            float d12 = Mathf.Pow(Mathf.Max(Vector3.Distance(p1, p2), 1e-4f), 0.5f);
-            float d23 = Mathf.Pow(Mathf.Max(Vector3.Distance(p2, p3), 1e-4f), 0.5f);
-            
-            float t0 = 0f;
-            float t1 = t0 + d01;
-            float t2 = t1 + d12;
-            float t3 = t2 + d23;
-            
-            float tt = Mathf.Lerp(t1, t2, t);
-            
-            // Barry-Goldman formulation
-            Vector3 a1 = ((t1 - tt) * p0 + (tt - t0) * p1) / (t1 - t0);
-            Vector3 a2 = ((t2 - tt) * p1 + (tt - t1) * p2) / (t2 - t1);
-            Vector3 a3 = ((t3 - tt) * p2 + (tt - t2) * p3) / (t3 - t2);
-            
-            Vector3 b1 = ((t2 - tt) * a1 + (tt - t0) * a2) / (t2 - t0);
-            Vector3 b2 = ((t3 - tt) * a2 + (tt - t1) * a3) / (t3 - t1);
-            
-            return ((t2 - tt) * b1 + (tt - t1) * b2) / (t2 - t1);
-        }
+        // Toán spline thuần nằm ở TrailSplineMath (assembly Demo1.VFX.TrailMath)
+        // để viết được EditMode test mà không phải tách asmdef cho toàn bộ game code.
         
         #endregion
         

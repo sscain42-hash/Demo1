@@ -23,6 +23,8 @@ namespace Demo1.VFX
         
         [Header("Smoothing")]
         public bool enableSmoothing = true;
+        public ProceduralSwordTrail.SmoothingMode smoothingMode = ProceduralSwordTrail.SmoothingMode.CatmullRom;
+        [Range(0.1f, 2f)] public float bezierTension = 0.7f;
         [Range(0f, 0.95f)] public float inputSmoothing = 0.5f;
         public float maxSmoothedDistance = 0.08f;
         [Range(0, 32)] public int maxIntermediatePoints = 8;
@@ -59,6 +61,8 @@ namespace Demo1.VFX
             trail.linesAcrossTrail = linesAcrossTrail;
             
             trail.enableSmoothing = enableSmoothing;
+            trail.smoothingMode = smoothingMode;
+            trail.bezierTension = bezierTension;
             trail.inputSmoothing = inputSmoothing;
             trail.maxSmoothedDistance = maxSmoothedDistance;
             trail.maxIntermediatePoints = maxIntermediatePoints;
@@ -88,6 +92,8 @@ namespace Demo1.VFX
             linesAcrossTrail = trail.linesAcrossTrail;
             
             enableSmoothing = trail.enableSmoothing;
+            smoothingMode = trail.smoothingMode;
+            bezierTension = trail.bezierTension;
             inputSmoothing = trail.inputSmoothing;
             maxSmoothedDistance = trail.maxSmoothedDistance;
             maxIntermediatePoints = trail.maxIntermediatePoints;

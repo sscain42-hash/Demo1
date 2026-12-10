@@ -37,7 +37,7 @@ public class PlayerComboEngine : ComboEngineBase
 
     protected override Vector3 ResolveAimDirection(ActionWindow window, Vector3 fallback)
     {
-        // Mọi Step đều lao theo hướng crosshair (fallback = GetCameraAimDirection),
+        // Step lao theo hướng input (fallback = hướng mặt khi không có input),
         // không soft-lock sang target.
         return fallback;
     }
