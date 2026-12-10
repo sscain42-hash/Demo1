@@ -1505,7 +1505,7 @@ MonoBehaviour:
   RecenteringTarget: 2
   HorizontalAxis:
     Value: 0
-    Center: -0
+    Center: 0
     Range: {x: -180, y: 180}
     Wrap: 1
     Recentering:
@@ -1721,12 +1721,13 @@ MonoBehaviour:
   _appliedPreset: {fileID: 0}
   basePoint: {fileID: 768143288}
   tipPoint: {fileID: 1016787304}
-  trailMaterial: {fileID: 2100000, guid: 099a7a0f81f474e42818acf760e6c417, type: 2}
+  trailMaterial: {fileID: 2100000, guid: 97aaab0dc27048c4cb473331fdca603e, type: 2}
   lifetime: 0.35
   minSampleDistance: 0.015
   sampleInterval: 0
   linesAcrossTrail: 2
   enableSmoothing: 1
+  inputSmoothing: 0.5
   maxSmoothedDistance: 0.08
   maxIntermediatePoints: 8
   fadeAlphaOverLifetime: 1
@@ -1786,8 +1787,6 @@ MonoBehaviour:
     m_ColorSpace: -1
     m_NumColorKeys: 2
     m_NumAlphaKeys: 2
-  continueSamplingAfterStop: 1
-  stopGraceDuration: 0.12
   fadeOutDuration: 0.2
   useUnscaledTime: 0
   dissolvePropertyName: _Dissolve
@@ -1855,7 +1854,7 @@ Transform:
   m_GameObject: {fileID: 768143287}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 1.262, z: -0}
+  m_LocalPosition: {x: 0, y: 1.262, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -2172,7 +2171,7 @@ Transform:
   m_GameObject: {fileID: 1016787303}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.105, z: -0}
+  m_LocalPosition: {x: 0, y: 0.105, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []

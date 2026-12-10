@@ -72,6 +72,7 @@ namespace Demo1.VFX.EditorTools
             P("enableSmoothing");
             using (new EditorGUI.DisabledScope(!trail.enableSmoothing))
             {
+                P("inputSmoothing");
                 P("maxSmoothedDistance");
                 P("maxIntermediatePoints");
             }
@@ -90,9 +91,6 @@ namespace Demo1.VFX.EditorTools
             
             // ---------------- Stop & Fade
             Section("Stop & Fade");
-            P("continueSamplingAfterStop");
-            using (new EditorGUI.DisabledScope(!trail.continueSamplingAfterStop))
-                P("stopGraceDuration");
             P("fadeOutDuration");
             
             // ---------------- Performance
@@ -186,8 +184,6 @@ namespace Demo1.VFX.EditorTools
                 });
             preset.colorOverLifetime = colorGrad;
             
-            preset.continueSamplingAfterStop = true;
-            preset.stopGraceDuration = 0.08f;
             preset.fadeOutDuration = 0.15f;
             
             preset.useUnscaledTime = false;
@@ -228,8 +224,6 @@ namespace Demo1.VFX.EditorTools
                 new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
             preset.colorOverLifetime = colorGrad;
             
-            preset.continueSamplingAfterStop = true;
-            preset.stopGraceDuration = 0.12f;
             preset.fadeOutDuration = 0.2f;
             
             preset.useUnscaledTime = false;
@@ -279,8 +273,6 @@ namespace Demo1.VFX.EditorTools
                 });
             preset.colorOverLifetime = colorGrad;
             
-            preset.continueSamplingAfterStop = true;
-            preset.stopGraceDuration = 0.15f;
             preset.fadeOutDuration = 0.3f;
             
             preset.useUnscaledTime = false;

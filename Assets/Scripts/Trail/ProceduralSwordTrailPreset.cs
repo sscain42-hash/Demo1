@@ -23,6 +23,7 @@ namespace Demo1.VFX
         
         [Header("Smoothing")]
         public bool enableSmoothing = true;
+        [Range(0f, 0.95f)] public float inputSmoothing = 0.5f;
         public float maxSmoothedDistance = 0.08f;
         [Range(0, 32)] public int maxIntermediatePoints = 8;
         
@@ -38,8 +39,6 @@ namespace Demo1.VFX
         public Gradient colorOverLifetime = new Gradient();
         
         [Header("Stop & Fade")]
-        public bool continueSamplingAfterStop = true;
-        public float stopGraceDuration = 0.12f;
         public float fadeOutDuration = 0.2f;
         
         [Header("Performance")]
@@ -60,6 +59,7 @@ namespace Demo1.VFX
             trail.linesAcrossTrail = linesAcrossTrail;
             
             trail.enableSmoothing = enableSmoothing;
+            trail.inputSmoothing = inputSmoothing;
             trail.maxSmoothedDistance = maxSmoothedDistance;
             trail.maxIntermediatePoints = maxIntermediatePoints;
             
@@ -70,8 +70,6 @@ namespace Demo1.VFX
             
             trail.colorOverLifetime = CloneGradient(colorOverLifetime);
             
-            trail.continueSamplingAfterStop = continueSamplingAfterStop;
-            trail.stopGraceDuration = stopGraceDuration;
             trail.fadeOutDuration = fadeOutDuration;
             
             trail.useUnscaledTime = useUnscaledTime;
@@ -90,6 +88,7 @@ namespace Demo1.VFX
             linesAcrossTrail = trail.linesAcrossTrail;
             
             enableSmoothing = trail.enableSmoothing;
+            inputSmoothing = trail.inputSmoothing;
             maxSmoothedDistance = trail.maxSmoothedDistance;
             maxIntermediatePoints = trail.maxIntermediatePoints;
             
@@ -100,8 +99,6 @@ namespace Demo1.VFX
             
             colorOverLifetime = CloneGradient(trail.colorOverLifetime);
             
-            continueSamplingAfterStop = trail.continueSamplingAfterStop;
-            stopGraceDuration = trail.stopGraceDuration;
             fadeOutDuration = trail.fadeOutDuration;
             
             useUnscaledTime = trail.useUnscaledTime;

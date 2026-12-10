@@ -85,7 +85,6 @@ MonoBehaviour:
     m_NumAlphaKeys: 3
   startActive: 0
   clearPreviousTrailOnStart: 1
-  continueSamplingAfterStop: 1
   stopSampleDuration: 0.1
   smoothLowFps: 1
   maximumSmoothedSection: 0.06

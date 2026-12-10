@@ -69,7 +69,7 @@ namespace Demo1.VFX
         [Min(0.01f), Tooltip("Thời gian tồn tại của một sample trên trail (giây).")]
         public float lifetime = 0.35f;
         
-        [Min(0f), Tooltip("Khoảng cách tối thiểu để ghi một sample mới (world units).")]
+        [Min(0f), Tooltip("Khoảng cách tối thiểu để ghi một sample mới (world units). Bỏ qua các động tác nhỏ hơn ngưỡng này để cung không bị gợn.")]
         public float minSampleDistance = 0.015f;
         
         [Min(0f), Tooltip("Thời gian tối thiểu giữa 2 lần sample (0 = mỗi frame).")]
@@ -81,6 +81,9 @@ namespace Demo1.VFX
         [Header("Smoothing & Curvature")]
         [Tooltip("Bật làm mượt đường cong khi FPS thấp hoặc di chuyển nhanh.")]
         public bool enableSmoothing = true;
+        
+        [Range(0f, 0.95f), Tooltip("Lọc thấp vị trí input trước khi ghi sample (0 = tắt). Cao hơn giúp khử rung tay/động tác nhỏ, cung tròn đẹp hơn nhưng trail bám chậm hơn một chút.")]
+        public float inputSmoothing = 0.5f;
         
         [Min(0.01f), Tooltip("Khoảng cách tối đa giữa 2 sample sau khi làm mượt (chèn thêm điểm trung gian).")]
         public float maxSmoothedDistance = 0.08f;
@@ -108,12 +111,6 @@ namespace Demo1.VFX
         public Gradient colorOverLifetime = new Gradient();
         
         [Header("Stop & Fade Out")]
-        [Tooltip("Sau StopTrail vẫn tiếp tục ghi điểm trong khoảng thời gian này để trail trôi theo đà.")]
-        public bool continueSamplingAfterStop = true;
-        
-        [Min(0f), Tooltip("Thời gian tiếp tục ghi điểm sau StopTrail (giây).")]
-        public float stopGraceDuration = 0.12f;
-        
         [Min(0f), Tooltip("Thời gian fade out toàn bộ trail sau khi ngừng hoàn toàn (giây).")]
         public float fadeOutDuration = 0.2f;
         
@@ -137,7 +134,6 @@ namespace Demo1.VFX
         
         private State _state = State.Idle;
         private float _fadeOutTimer;
-        private float _stopGraceDeadline;
         
         // Sample history (raw positions)
         private readonly List<Sample> _rawSamples = new List<Sample>(128);
@@ -159,7 +155,11 @@ namespace Demo1.VFX
         private Vector3 _lastTipPos;
         private bool _hasLastSample;
         private float _lastSampleTime;
-        private float _totalArcLength; // Cho UV arc-length
+        
+        // Input low-pass (khử rung tay)
+        private Vector3 _filteredBasePos;
+        private Vector3 _filteredTipPos;
+        private bool _hasFilteredSample;
         
         // Shader property IDs
         private int _dissolveId;
@@ -199,6 +199,7 @@ namespace Demo1.VFX
             // Clamp các giá trị
             lifetime = Mathf.Max(0.01f, lifetime);
             minSampleDistance = Mathf.Max(0f, minSampleDistance);
+            inputSmoothing = Mathf.Clamp(inputSmoothing, 0f, 0.95f);
             maxSmoothedDistance = Mathf.Max(0.01f, maxSmoothedDistance);
             linesAcrossTrail = Mathf.Clamp(linesAcrossTrail, 2, 16);
             maxIntermediatePoints = Mathf.Clamp(maxIntermediatePoints, 0, 32);
@@ -281,9 +282,8 @@ namespace Demo1.VFX
             
             _state = State.Emitting;
             _fadeOutTimer = 0f;
-            _stopGraceDeadline = 0f;
             _hasLastSample = false;
-            _totalArcLength = 0f;
+            _hasFilteredSample = false;
             
             // Ghi sample đầu ngay lập tức
             RecordCurrentSample(Now());
@@ -293,17 +293,7 @@ namespace Demo1.VFX
         public void StopTrail()
         {
             if (_state != State.Emitting) return;
-            
-            if (continueSamplingAfterStop && stopGraceDuration > 0f)
-            {
-                // Grace period: vẫn ghi điểm trong stopGraceDuration
-                _stopGraceDeadline = Now() + stopGraceDuration;
-            }
-            else
-            {
-                // Vào fading ngay
-                EnterFading();
-            }
+            EnterFading();
         }
         
         /// <summary>Ngừng và xóa trail ngay lập tức (dùng cho teleport/hủy chiêu).</summary>
@@ -311,7 +301,6 @@ namespace Demo1.VFX
         {
             _state = State.Idle;
             _fadeOutTimer = 0f;
-            _stopGraceDeadline = 0f;
         }
         
         /// <summary>Xóa toàn bộ dữ liệu trail.</summary>
@@ -320,7 +309,7 @@ namespace Demo1.VFX
             _rawSamples.Clear();
             _smoothedSamples.Clear();
             _hasLastSample = false;
-            _totalArcLength = 0f;
+            _hasFilteredSample = false;
             HideMesh();
         }
         
@@ -350,14 +339,6 @@ namespace Demo1.VFX
         
         void ProcessEmitting(float now)
         {
-            // Kiểm tra grace period deadline
-            if (_stopGraceDeadline > 0f && now >= _stopGraceDeadline)
-            {
-                _stopGraceDeadline = 0f;
-                EnterFading();
-                return;
-            }
-            
             // Ghi sample mới
             RecordCurrentSample(now);
         }
@@ -379,7 +360,6 @@ namespace Demo1.VFX
         {
             _state = State.Fading;
             _fadeOutTimer = 0f;
-            _stopGraceDeadline = 0f;
         }
         
         #endregion
@@ -393,11 +373,25 @@ namespace Demo1.VFX
             Vector3 currentBase = basePoint.position;
             Vector3 currentTip = tipPoint.position;
             
+            // Lọc thấp input: khử rung tay / động tác quá nhỏ để cung không bị dị dạng.
+            // inputSmoothing là lượng giữ lại mỗi frame ở 60fps, quy đổi theo deltaTime.
+            if (inputSmoothing > 0f && _hasFilteredSample)
+            {
+                float dt = Mathf.Max(Time.deltaTime, 0.0001f);
+                float keep = Mathf.Pow(inputSmoothing, dt * 60f);
+                float k = 1f - Mathf.Clamp01(keep);
+                currentBase = Vector3.Lerp(_filteredBasePos, currentBase, k);
+                currentTip = Vector3.Lerp(_filteredTipPos, currentTip, k);
+            }
+            _filteredBasePos = currentBase;
+            _filteredTipPos = currentTip;
+            _hasFilteredSample = true;
+            
             // Kiểm tra sample interval
             if (sampleInterval > 0f && _hasLastSample && (now - _lastSampleTime) < sampleInterval)
                 return;
             
-            // Kiểm tra min distance
+            // Kiểm tra min distance (đo trên mũi kiếm + gốc kiếm)
             if (_hasLastSample)
             {
                 float dist = Mathf.Max(
@@ -423,12 +417,6 @@ namespace Demo1.VFX
                 time = now,
                 speed = speed
             });
-            
-            // Cập nhật arc length
-            if (_hasLastSample)
-            {
-                _totalArcLength += Vector3.Distance(currentTip, _lastTipPos);
-            }
             
             _lastBasePos = currentBase;
             _lastTipPos = currentTip;
@@ -463,14 +451,7 @@ namespace Demo1.VFX
                 return;
             }
             
-            if (count == 2)
-            {
-                _smoothedSamples.Add(_rawSamples[0]);
-                _smoothedSamples.Add(_rawSamples[1]);
-                return;
-            }
-            
-            // Catmull-Rom interpolation cho đường cong mượt
+            // Catmull-Rom nội suy từng đoạn giữa 2 sample gốc
             for (int i = 0; i < count - 1; i++)
             {
                 Sample p0 = _rawSamples[Mathf.Max(i - 1, 0)];
@@ -478,55 +459,91 @@ namespace Demo1.VFX
                 Sample p2 = _rawSamples[i + 1];
                 Sample p3 = _rawSamples[Mathf.Min(i + 2, count - 1)];
                 
-                // Tính khoảng cách để quyết định có cần chèn điểm trung gian không
+                // Chia đoạn theo khoảng cách để ring phân bố đều (không dồn cục)
                 float dist = Vector3.Distance(p1.tipPos, p2.tipPos);
                 int subdivisions = 1;
                 
-                if (enableSmoothing && dist > maxSmoothedDistance)
+                if (enableSmoothing && maxSmoothedDistance > 0f)
                 {
-                    subdivisions = Mathf.Min(maxIntermediatePoints + 1,
-                        Mathf.CeilToInt(dist / maxSmoothedDistance));
+                    subdivisions = Mathf.Clamp(
+                        Mathf.CeilToInt(dist / maxSmoothedDistance),
+                        1, maxIntermediatePoints + 1);
                 }
                 
-                for (int step = 0; step <= subdivisions; step++)
+                // Đoạn sau bỏ step 0 để không tạo ring trùng tại điểm nối
+                int firstStep = i == 0 ? 0 : 1;
+                
+                for (int step = firstStep; step <= subdivisions; step++)
                 {
                     float t = (float)step / subdivisions;
                     
                     Vector3 smoothBase = CatmullRom(p0.basePos, p1.basePos, p2.basePos, p3.basePos, t);
                     Vector3 smoothTip = CatmullRom(p0.tipPos, p1.tipPos, p2.tipPos, p3.tipPos, t);
                     
-                    // Reconstruct direction từ base->tip để đảm bảo độ dài lưỡi
-                    Vector3 dir = (smoothTip - smoothBase).normalized;
-                    if (dir == Vector3.zero) dir = Vector3.forward;
+                    // Reconstruct hướng base->tip để giữ đúng độ dài lưỡi
+                    Vector3 dir = smoothTip - smoothBase;
+                    float len = dir.magnitude;
+                    if (len > 1e-5f) dir /= len;
+                    else dir = Vector3.forward;
                     
                     float bladeLen = Mathf.Lerp(
                         Vector3.Distance(p1.basePos, p1.tipPos),
                         Vector3.Distance(p2.basePos, p2.tipPos), t);
                     smoothTip = smoothBase + dir * bladeLen;
                     
-                    _smoothedSamples.Add(new Sample
-                    {
-                        basePos = smoothBase,
-                        tipPos = smoothTip,
-                        time = Mathf.Lerp(p1.time, p2.time, t),
-                        speed = Mathf.Lerp(p1.speed, p2.speed, t)
-                    });
+                    AddSmoothedSample(smoothBase, smoothTip,
+                        Mathf.Lerp(p1.time, p2.time, t),
+                        Mathf.Lerp(p1.speed, p2.speed, t));
                 }
             }
         }
         
-        /// <summary>Catmull-Rom spline interpolation.</summary>
+        /// <summary>Thêm ring đã làm mượt, bỏ ring trùng vị trí (normal suy biến gây đốm đen).</summary>
+        void AddSmoothedSample(Vector3 basePos, Vector3 tipPos, float time, float speed)
+        {
+            if (_smoothedSamples.Count > 0)
+            {
+                Sample last = _smoothedSamples[_smoothedSamples.Count - 1];
+                if ((basePos - last.basePos).sqrMagnitude < 1e-8f &&
+                    (tipPos - last.tipPos).sqrMagnitude < 1e-8f)
+                    return;
+            }
+            
+            _smoothedSamples.Add(new Sample
+            {
+                basePos = basePos,
+                tipPos = tipPos,
+                time = time,
+                speed = speed
+            });
+        }
+        
+        /// <summary>
+        /// Catmull-Rom centripetal (alpha = 0.5): tránh overshoot/loop khi sample
+        /// không đều nhau, cho đường cung tròn đẹp thay vì gợn sóng.
+        /// </summary>
         static Vector3 CatmullRom(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, float t)
         {
-            float t2 = t * t;
-            float t3 = t2 * t;
+            float d01 = Mathf.Pow(Mathf.Max(Vector3.Distance(p0, p1), 1e-4f), 0.5f);
+            float d12 = Mathf.Pow(Mathf.Max(Vector3.Distance(p1, p2), 1e-4f), 0.5f);
+            float d23 = Mathf.Pow(Mathf.Max(Vector3.Distance(p2, p3), 1e-4f), 0.5f);
             
-            return 0.5f * (
-                (2f * p1) +
-                (-p0 + p2) * t +
-                (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 +
-                (-p0 + 3f * p1 - 3f * p2 + p3) * t3
-            );
+            float t0 = 0f;
+            float t1 = t0 + d01;
+            float t2 = t1 + d12;
+            float t3 = t2 + d23;
+            
+            float tt = Mathf.Lerp(t1, t2, t);
+            
+            // Barry-Goldman formulation
+            Vector3 a1 = ((t1 - tt) * p0 + (tt - t0) * p1) / (t1 - t0);
+            Vector3 a2 = ((t2 - tt) * p1 + (tt - t1) * p2) / (t2 - t1);
+            Vector3 a3 = ((t3 - tt) * p2 + (tt - t2) * p3) / (t3 - t2);
+            
+            Vector3 b1 = ((t2 - tt) * a1 + (tt - t0) * a2) / (t2 - t0);
+            Vector3 b2 = ((t3 - tt) * a2 + (tt - t1) * a3) / (t3 - t1);
+            
+            return ((t2 - tt) * b1 + (tt - t1) * b2) / (t2 - t1);
         }
         
         #endregion
@@ -558,7 +575,11 @@ namespace Demo1.VFX
                 fadeOutFactor = 1f - (_fadeOutTimer / fadeOutDuration);
             }
             
-            // Tính arc length cho UV
+            // Tính arc length thực tế của polyline đã làm mượt (chuẩn hoá uv.x về 0..1).
+            float smoothedArcLength = 0f;
+            for (int i = 1; i < count; i++)
+                smoothedArcLength += Vector3.Distance(_smoothedSamples[i].tipPos, _smoothedSamples[i - 1].tipPos);
+            
             float currentArcLength = 0f;
             
             for (int i = 0; i < count; i++)
@@ -581,9 +602,9 @@ namespace Demo1.VFX
                 // Taper width
                 float widthFactor = taperWidth ? Mathf.Lerp(tailWidthRatio, 1f, 1f - age) : 1f;
                 
-                // Tính UV x theo arc-length
+                // Tính UV x theo arc-length của polyline hiện tại
                 float uvX = 0f;
-                if (_totalArcLength > 0.0001f)
+                if (smoothedArcLength > 0.0001f)
                 {
                     if (i > 0)
                     {
@@ -591,7 +612,7 @@ namespace Demo1.VFX
                             _smoothedSamples[i].tipPos,
                             _smoothedSamples[i - 1].tipPos);
                     }
-                    uvX = currentArcLength / _totalArcLength;
+                    uvX = Mathf.Clamp01(currentArcLength / smoothedArcLength);
                 }
                 else
                 {
