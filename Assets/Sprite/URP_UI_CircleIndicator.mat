@@ -30,7 +30,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _ColorMask: 15
-    - _Radius: 0.428
+    - _Radius: 0.258
     - _Smoothness: 0.005
     - _Stencil: 0
     - _StencilComp: 8
