@@ -16,7 +16,7 @@ MonoBehaviour:
   Level: 1
   CurrentEXP: 1
   Infor: 
-  MaxHP: 11111111
+  MaxHP: 50000
   ATK: 333
   CRITRate: 5
   CRITDMG: 50

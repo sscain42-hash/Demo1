@@ -14,7 +14,11 @@ public class AttackData : ScriptableObject
     [Tooltip("Hệ số nhân root motion. 1 = giữ nguyên, 0.5 = giảm nửa")]
     [Range(0f, 2f)]
     public float rootMotionMultiplier = 1f;
-    
+
+    [Header("Lunge")]
+    [Tooltip("Bật: bấm đánh khi địch trong tầm lunge (PlayerController.LungeRange) nhưng ngoài tầm đánh sẽ tự lao tới trước rồi mới đánh. Tắt: đánh ngay tại chỗ, không lunge mở màn cho đòn này. Chỉ áp dụng khi PlayerController.LungeBeforeAttack đang bật.")]
+    public bool useLungeBeforeAttack = true;
+
     public List<ActionWindow> windows = new List<ActionWindow>();
     
     // Thêm vào ScriptableObject chứa dữ liệu đòn đánh của bạn

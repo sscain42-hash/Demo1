@@ -40,6 +40,33 @@ public class PlayerSkillManager : MonoBehaviour, IVelocityProvider, IStepAuthori
     private List<ComboState> _allStates;
 
     public AttackData CurrentAttackData => _comboEngine?.CurrentAttackData;
+
+    /// <summary>
+    /// AttackData của đòn sắp phát theo <c>_pendingComboType</c> — dùng để xét
+    /// lunge mở màn trước khi vào Attack state (lúc đó CurrentAttackData chưa
+    /// được StartPendingCombo gán). Đổi chuỗi combo thì bắt đầu từ đòn đầu,
+    /// giống StartComboChain.
+    /// </summary>
+    public AttackData PendingAttackData
+    {
+        get
+        {
+            ComboState target = _pendingComboType switch
+            {
+                ComboType.Normal => stateNormal,
+                ComboType.SkillE => stateE,
+                ComboType.BurstQ => stateQ,
+                _ => stateNormal
+            };
+
+            if (target?.sequence?.attacks == null || target.sequence.attacks.Count == 0) return null;
+
+            int index = _activeState == target ? target.currentIndex : 0;
+            if (index < 0 || index >= target.sequence.attacks.Count) index = 0;
+            return target.sequence.attacks[index];
+        }
+    }
+
     public AttackType CurrentRuntimeAttackType { get; private set; }
 
     public Vector3 CurrentStepVelocity => _comboEngine != null ? _comboEngine.CurrentStepVelocity : Vector3.zero;

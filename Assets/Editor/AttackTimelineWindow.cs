@@ -126,6 +126,8 @@ public class AttackTimelineWindow : EditorWindow
 
         DrawPlaybackControls(totalFrames);
         EditorGUILayout.Space(5);
+        DrawAttackLungeSettings();
+        EditorGUILayout.Space(5);
         DrawAddWindowToolbar();
         EditorGUILayout.Space(5);
         DrawTimelineTracks(totalFrames);
@@ -168,7 +170,7 @@ public class AttackTimelineWindow : EditorWindow
             for (int i = 0; i < _targetComboSequence.attacks.Count; i++)
             {
                 AttackData attack = _targetComboSequence.attacks[i];
-                popupOptions[i] = (attack != null) ? $"[{i + 1}] {attack.name} ({attack.animationName})" : $"[{i + 1}] Unassigned AttackData";
+                popupOptions[i] = (attack != null) ? $"[{i + 1}] {attack.name} ({attack.animationName}){(attack.useLungeBeforeAttack ? " · Lunge" : "")}" : $"[{i + 1}] Unassigned AttackData";
             }
 
             EditorGUI.BeginChangeCheck();
@@ -183,6 +185,34 @@ public class AttackTimelineWindow : EditorWindow
         GUILayout.FlexibleSpace();
 
         _snapToFrame = GUILayout.Toggle(_snapToFrame, "Snap Frame", EditorStyles.toolbarButton, GUILayout.Width(80));
+
+        EditorGUILayout.EndHorizontal();
+    }
+
+    // 🔥 CHECKBOX LUNGE CỦA ĐÒN ĐANG CHỌN — lưu thẳng vào AttackData.useLungeBeforeAttack
+    private void DrawAttackLungeSettings()
+    {
+        AttackData currentAttack = TargetAttackData;
+        if (currentAttack == null) return;
+
+        SerializedObject serializedData = new SerializedObject(currentAttack);
+        SerializedProperty lungeProp = serializedData.FindProperty("useLungeBeforeAttack");
+        if (lungeProp == null) return;
+
+        EditorGUILayout.BeginHorizontal(EditorStyles.helpBox);
+
+        EditorGUILayout.LabelField("Attack Settings:", EditorStyles.boldLabel, GUILayout.Width(110));
+
+        serializedData.Update();
+        EditorGUI.BeginChangeCheck();
+        EditorGUILayout.PropertyField(lungeProp, new GUIContent("Use Lunge Before Attack",
+            "Bật: địch trong tầm lunge nhưng ngoài tầm đánh → lao tới trước rồi mới đánh. " +
+            "Tắt: đánh ngay tại chỗ. Chỉ có tác dụng khi PlayerController.LungeBeforeAttack đang bật."));
+        if (EditorGUI.EndChangeCheck())
+        {
+            serializedData.ApplyModifiedProperties();
+            EditorUtility.SetDirty(currentAttack);
+        }
 
         EditorGUILayout.EndHorizontal();
     }

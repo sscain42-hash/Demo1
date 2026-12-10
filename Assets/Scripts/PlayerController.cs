@@ -56,7 +56,7 @@ public class PlayerController : CharacterActor,
     [Tooltip("Tốc độ lao trung bình (m/s) — thời gian lunge = quãng đường cần lao / tốc độ này")]
     [field: SerializeField] public float LungeSpeed { get; private set; } = 18f;
 
-    [Tooltip("Tự động vào PlayerLungeState trước đòn đánh khi mục tiêu trong LungeRange và ngoài StopRange, lao xong tự nối đòn")]
+    [Tooltip("Công tắc tổng: tự động vào PlayerLungeState trước đòn đánh khi mục tiêu trong LungeRange và ngoài StopRange, lao xong tự nối đòn. Từng đòn còn phải bật useLungeBeforeAttack trong AttackData (checkbox trong Attack Timeline Editor) thì mới lunge.")]
     [field: SerializeField] public bool LungeBeforeAttack { get; private set; } = true;
 
     [Tooltip("Easing quãng đường lao (0 → 1): vọt nhanh lúc đầu, giảm tốc về điểm dừng")]
@@ -693,6 +693,12 @@ public class PlayerController : CharacterActor,
     private bool TryStartLungeBeforeAttack()
     {
         if (!LungeBeforeAttack) return false;
+
+        // 🔥 Từng đòn tự quyết: AttackData.useLungeBeforeAttack tắt → không lunge mở màn
+        // cho đòn này, đánh ngay tại chỗ (kể cả đang lunge thủ công cũng không nối đòn sau lunge).
+        // PendingAttackData null (chưa gán chuỗi combo) → giữ hành vi cũ, cho lunge như trước.
+        AttackData pendingAttack = skillManager?.PendingAttackData;
+        if (pendingAttack != null && !pendingAttack.useLungeBeforeAttack) return false;
 
         // Lunge được cả khi đứng đất (Grounded) lẫn trên không (Airborne) —
         // địch trên không trung hay thấp hơn đều lao tới được theo khoảng cách 3D
